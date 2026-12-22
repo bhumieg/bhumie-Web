@@ -146,6 +146,21 @@ export function getVideoPosterUrl(videoUrl: string, width: number = 720): string
   return '';
 }
 
+export const BHUMIE_LOGO_BASE_URL =
+  'https://res.cloudinary.com/xecgduel/image/upload/v1797939493/bhumielogo.jpg';
+
+export const BHUMIE_LOGO_URL = getOptimizedImageUrl(BHUMIE_LOGO_BASE_URL, 280, {
+  quality: 'auto:best',
+  format: 'auto',
+  crop: 'limit',
+});
+
+export const BHUMIE_LOGO_SRCSET = getResponsiveSrcSet(BHUMIE_LOGO_BASE_URL, [180, 280, 420], {
+  quality: 'auto:best',
+  format: 'auto',
+  crop: 'limit',
+});
+
 /**
  * Computes distance in kilometers between two GPS coordinates using Haversine formula.
  */

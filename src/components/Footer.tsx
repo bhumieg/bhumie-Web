@@ -3,7 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Mail, Phone, MapPin, Shield } from 'lucide-react';
+import { Mail, Phone, MapPin, Shield } from 'lucide-react';
+import { BHUMIE_LOGO_URL, BHUMIE_LOGO_SRCSET } from '@/lib/cloudinaryUrl';
 
 export default function Footer() {
   const pathname = usePathname();
@@ -18,14 +19,23 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
           {/* Brand Info */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center text-white">
-                <Home className="w-5 h-5" />
-              </div>
-              <span className="text-2xl font-black text-white tracking-tight">
-                Bhumie<span className="text-blue-500">.</span>
-              </span>
-            </div>
+            <Link
+              href="/"
+              aria-label="Bhumie Real Estate Home"
+              className="inline-flex items-center bg-white px-3 py-2 rounded-2xl w-fit shadow-sm hover:opacity-95 transition-opacity"
+            >
+              <img
+                src={BHUMIE_LOGO_URL}
+                srcSet={BHUMIE_LOGO_SRCSET}
+                sizes="140px"
+                width={132}
+                height={48}
+                alt="Bhumie Real Estate"
+                loading="lazy"
+                decoding="async"
+                className="h-10 sm:h-11 w-auto object-contain mix-blend-multiply"
+              />
+            </Link>
             <p className="text-sm text-gray-400 leading-relaxed">
               Find your next perfect place. Buy, rent, and list verified properties across Delhi, Noida, Gurgaon, and NCR with ease.
             </p>

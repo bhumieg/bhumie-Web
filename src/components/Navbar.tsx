@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import {
-  Home,
   PlusCircle,
   Shield,
   User as UserIcon,
@@ -24,6 +23,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { notificationManager } from '@/lib/browserNotifications';
+import { BHUMIE_LOGO_URL, BHUMIE_LOGO_SRCSET } from '@/lib/cloudinaryUrl';
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -148,18 +148,18 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-20">
           {/* Logo & City Selector */}
           <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <div className="w-11 h-11 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25 group-hover:scale-105 transition-transform">
-                <Home className="w-6 h-6" />
-              </div>
-              <div className="flex flex-col">
-                <span className="text-2xl font-black text-gray-900 tracking-tight leading-none">
-                  Bhumie<span className="text-blue-600">.</span>
-                </span>
-                <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">
-                  Real Estate
-                </span>
-              </div>
+            <Link href="/" className="flex items-center group shrink-0" aria-label="Bhumie Real Estate Home">
+              <img
+                src={BHUMIE_LOGO_URL}
+                srcSet={BHUMIE_LOGO_SRCSET}
+                sizes="(max-width: 640px) 110px, 128px"
+                width={121}
+                height={44}
+                alt="Bhumie Real Estate"
+                fetchPriority="high"
+                decoding="async"
+                className="h-10 sm:h-11 w-auto object-contain mix-blend-multiply group-hover:scale-[1.03] transition-transform"
+              />
             </Link>
 
             {/* City Selector Pill */}
