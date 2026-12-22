@@ -31,7 +31,10 @@ function PropertyListingContent() {
   // Filters state
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [purpose, setPurpose] = useState(searchParams.get('purpose') || 'ALL');
+  const [category, setCategory] = useState((searchParams.get('category') || 'ALL').toUpperCase());
   const [propertyType, setPropertyType] = useState(searchParams.get('propertyType') || 'ALL');
+  const [aiVerifiedOnly, setAiVerifiedOnly] = useState<boolean>(searchParams.get('aiVerified') === 'true');
+  const [liveVerifiedOnly, setLiveVerifiedOnly] = useState<boolean>(searchParams.get('liveVerified') === 'true');
   const [bhk, setBhk] = useState(searchParams.get('bhk') || 'ALL');
   const [furnishing, setFurnishing] = useState(searchParams.get('furnishing') || 'ALL');
   const [locality, setLocality] = useState(searchParams.get('locality') || '');
@@ -59,7 +62,7 @@ function PropertyListingContent() {
   const [detectingLoc, setDetectingLoc] = useState(false);
 
   const bhkOptions = ['ALL', '1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
-  const typeOptions = ['ALL', 'Flat', 'House', 'Shop', 'Office', 'Room', 'PG'];
+  const typeOptions = ['ALL', 'Flat', 'House', 'Workspace', 'Office', 'Co-working', 'Shop', 'Room', 'PG'];
   const furnishingOptions = ['ALL', 'Furnished', 'Semi Furnished', 'Unfurnished'];
   const floorOptions = ['ALL', 'Ground', '1 - 4', '5 - 10', '10+'];
   const balconyOptions = ['ALL', '1+', '2+', '3+'];
@@ -80,7 +83,10 @@ function PropertyListingContent() {
       if (search.trim()) params.set('search', search.trim());
       if (locality.trim()) params.set('locality', locality.trim());
       if (purpose !== 'ALL') params.set('purpose', purpose);
+      if (category !== 'ALL') params.set('category', category);
       if (propertyType !== 'ALL') params.set('propertyType', propertyType);
+      if (aiVerifiedOnly) params.set('aiVerified', 'true');
+      if (liveVerifiedOnly) params.set('liveVerified', 'true');
       if (bhk !== 'ALL') params.set('bhk', bhk);
       if (furnishing !== 'ALL') params.set('furnishing', furnishing);
       if (floor !== 'ALL') params.set('floor', floor);
@@ -113,7 +119,7 @@ function PropertyListingContent() {
 
   useEffect(() => {
     fetchListings();
-  }, [purpose, propertyType, bhk, furnishing, floor, balconies, hasLift, sortBy, userCoords]);
+  }, [purpose, category, propertyType, bhk, furnishing, floor, balconies, hasLift, aiVerifiedOnly, liveVerifiedOnly, sortBy, userCoords]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,7 +150,10 @@ function PropertyListingContent() {
   const clearFilters = () => {
     setSearch('');
     setPurpose('ALL');
+    setCategory('ALL');
     setPropertyType('ALL');
+    setAiVerifiedOnly(false);
+    setLiveVerifiedOnly(false);
     setBhk('ALL');
     setFurnishing('ALL');
     setFloor('ALL');
@@ -168,6 +177,8 @@ function PropertyListingContent() {
                 ? `Properties in ${locality}`
                 : userCoords
                 ? 'Properties Near Your Current Location'
+                : category === 'WORKSPACE'
+                ? 'Direct Workspaces, Offices & Shops'
                 : purpose === 'RENT'
                 ? 'Flats & Properties for Rent'
                 : purpose === 'SALE'
@@ -243,34 +254,79 @@ function PropertyListingContent() {
       {/* Filter Quick Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 scrollbar-none">
         <button
-          onClick={() => setPurpose('ALL')}
+          onClick={() => {
+            setPurpose('ALL');
+            setCategory('ALL');
+          }}
           className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
-            purpose === 'ALL'
+            purpose === 'ALL' && category === 'ALL'
               ? 'bg-blue-600 text-white shadow-sm'
               : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
           }`}
         >
-          All Purpose
+          All
         </button>
         <button
-          onClick={() => setPurpose('RENT')}
+          onClick={() => {
+            setPurpose('RENT');
+            setCategory('RESIDENTIAL');
+          }}
           className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
-            purpose === 'RENT'
+            purpose === 'RENT' && category === 'RESIDENTIAL'
               ? 'bg-blue-600 text-white shadow-sm'
               : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
           }`}
         >
-          For Rent
+          Rent Home
         </button>
         <button
-          onClick={() => setPurpose('SALE')}
+          onClick={() => {
+            setCategory(category === 'WORKSPACE' ? 'ALL' : 'WORKSPACE');
+            setPurpose('ALL');
+          }}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
+            category === 'WORKSPACE'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50'
+          }`}
+        >
+          Workspace / Office
+        </button>
+        <button
+          onClick={() => {
+            setPurpose('SALE');
+            setCategory('ALL');
+          }}
           className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
             purpose === 'SALE'
               ? 'bg-blue-600 text-white shadow-sm'
               : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
           }`}
         >
-          For Sale
+          Buy Property
+        </button>
+
+        <div className="h-5 w-[1px] bg-gray-300 mx-1 shrink-0" />
+
+        <button
+          onClick={() => setAiVerifiedOnly(!aiVerifiedOnly)}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
+            aiVerifiedOnly
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-white text-blue-700 border border-blue-200 hover:bg-blue-50'
+          }`}
+        >
+          AI Verified
+        </button>
+        <button
+          onClick={() => setLiveVerifiedOnly(!liveVerifiedOnly)}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
+            liveVerifiedOnly
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50'
+          }`}
+        >
+          Live Video Verified
         </button>
 
         <div className="h-5 w-[1px] bg-gray-300 mx-1 shrink-0" />

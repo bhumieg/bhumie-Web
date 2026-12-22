@@ -26,7 +26,19 @@ import {
   Loader2,
   Clock,
   Sparkles,
+  ShieldCheck,
+  Video,
+  Camera,
+  Check,
+  AlertTriangle,
+  Briefcase,
 } from 'lucide-react';
+import {
+  getOptimizedImageUrl,
+  getResponsiveSrcSet,
+  getOptimizedVideoUrl,
+  getVideoPosterUrl,
+} from '@/lib/cloudinaryUrl';
 
 export default function PropertyDetailsPage({
   params,
@@ -185,6 +197,26 @@ export default function PropertyDetailsPage({
   const images = property.images && property.images.length > 0 ? property.images : [
     'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80',
   ];
+  const activeRawImg = images[activeImageIndex];
+  const activeOptImg = getOptimizedImageUrl(activeRawImg, 1280, {
+    quality: 'auto:good',
+    enhance: activeRawImg.includes('res.cloudinary.com'),
+  });
+  const activeSrcSet = getResponsiveSrcSet(activeRawImg, [640, 960, 1400], {
+    quality: 'auto:good',
+    enhance: activeRawImg.includes('res.cloudinary.com'),
+  });
+  const isWorkspace =
+    property.listingCategory === 'WORKSPACE' ||
+    property.listingCategory === 'COMMERCIAL' ||
+    ['Office', 'Shop', 'Workspace', 'Co-working'].includes(property.propertyType);
+  const aiData = property.aiVerificationData as any;
+  const liveVideoSrc = property.liveVideoUrl ? getOptimizedVideoUrl(property.liveVideoUrl, 720) : '';
+  const liveVideoPoster = property.livePhotoUrl
+    ? getOptimizedImageUrl(property.livePhotoUrl, 720)
+    : property.liveVideoUrl
+    ? getVideoPosterUrl(property.liveVideoUrl, 720)
+    : '';
 
   return (
     <div className="min-h-screen pb-28 pt-4 sm:pt-8 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
@@ -216,10 +248,14 @@ export default function PropertyDetailsPage({
         </div>
       </div>
 
-      {/* Image Gallery / Carousel (Matching Screenshot 3) */}
+      {/* Image Gallery / Carousel */}
       <div className="relative rounded-3xl overflow-hidden aspect-[16/9] sm:aspect-[21/9] bg-gray-900 shadow-md mb-8">
         <img
-          src={images[activeImageIndex]}
+          src={activeOptImg}
+          srcSet={activeSrcSet}
+          sizes="(max-width: 768px) 100vw, 1024px"
+          fetchPriority="high"
+          decoding="async"
           alt={property.title}
           className="w-full h-full object-cover"
         />
@@ -252,14 +288,33 @@ export default function PropertyDetailsPage({
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs mb-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-2.5 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-black uppercase tracking-wider">
-                {property.purpose === 'RENT' ? 'For Rent' : 'For Sale'}
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span
+                className={`px-2.5 py-0.5 rounded-lg text-xs font-black uppercase tracking-wider inline-flex items-center gap-1 ${
+                  isWorkspace
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-blue-50 text-blue-700'
+                }`}
+              >
+                {isWorkspace && <Briefcase className="w-3 h-3" />}
+                {isWorkspace ? 'Workspace / Office' : property.purpose === 'RENT' ? 'For Rent' : 'For Sale'}
               </span>
-              {property.verified && (
+              {property.liveVerified && (
+                <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">
+                  {property.liveVerificationMethod === 'LIVE_VIDEO' ? (
+                    <Video className="w-3.5 h-3.5" />
+                  ) : (
+                    <Camera className="w-3.5 h-3.5" />
+                  )}
+                  Live Location Verified
+                </span>
+              )}
+              {(property.aiVerificationStatus === 'VERIFIED' || property.verified) && (
                 <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Verified
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  {property.aiVerificationStatus === 'VERIFIED'
+                    ? `AI Verified (${property.aiVerificationScore ?? 85}/100)`
+                    : 'Verified'}
                 </span>
               )}
             </div>
@@ -414,6 +469,119 @@ export default function PropertyDetailsPage({
         </div>
       )}
 
+      {/* AI Verification & Live Walkthrough Proof Section */}
+      {(property.aiVerificationStatus || property.liveVideoUrl || property.livePhotoUrl) && (
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs mb-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-black text-gray-900 flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                AI &amp; Live Location Verification
+              </h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {property.aiVerificationSummary || 'Automated quality, authenticity, and live GPS location check.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-black ${
+                  property.aiVerificationStatus === 'VERIFIED'
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                    : property.aiVerificationStatus === 'REJECTED'
+                    ? 'bg-red-100 text-red-700 border border-red-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}
+              >
+                {property.aiVerificationStatus || 'PENDING'}
+                {typeof property.aiVerificationScore === 'number' ? ` • ${property.aiVerificationScore}/100` : ''}
+              </span>
+            </div>
+          </div>
+
+          {typeof property.aiVerificationScore === 'number' && (
+            <div className="h-2.5 rounded-full bg-gray-100 overflow-hidden">
+              <div
+                className={`h-full transition-all ${
+                  property.aiVerificationScore >= 75
+                    ? 'bg-emerald-500'
+                    : property.aiVerificationScore >= 50
+                    ? 'bg-amber-500'
+                    : 'bg-red-500'
+                }`}
+                style={{ width: `${Math.max(5, Math.min(100, property.aiVerificationScore))}%` }}
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {/* Live Video Walkthrough or Geo Photo Player */}
+            {(liveVideoSrc || property.livePhotoUrl) && (
+              <div className="space-y-2">
+                <div className="text-xs font-black text-gray-700 uppercase flex items-center gap-1.5">
+                  {liveVideoSrc ? <Video className="w-4 h-4 text-emerald-600" /> : <Camera className="w-4 h-4 text-blue-600" />}
+                  <span>
+                    {liveVideoSrc ? 'Owner Live Walkthrough Video' : 'Live Geo-Tagged Camera Photo'}
+                  </span>
+                </div>
+                {liveVideoSrc ? (
+                  <video
+                    src={liveVideoSrc}
+                    poster={liveVideoPoster || undefined}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full max-h-64 rounded-2xl bg-black object-contain border border-gray-200"
+                  />
+                ) : (
+                  <img
+                    src={getOptimizedImageUrl(property.livePhotoUrl, 720)}
+                    alt="Live geo-tagged property photo"
+                    loading="lazy"
+                    className="w-full max-h-64 rounded-2xl object-cover border border-gray-200"
+                  />
+                )}
+                {property.liveLocationDistanceKm !== null && property.liveLocationDistanceKm !== undefined && (
+                  <p className="text-[11px] font-bold text-emerald-700">
+                    ✓ Shot within{' '}
+                    {property.liveLocationDistanceKm < 1
+                      ? `${Math.round(property.liveLocationDistanceKm * 1000)}m`
+                      : `${Number(property.liveLocationDistanceKm).toFixed(2)} km`}{' '}
+                    of pinned property address
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Structured Verification Checks */}
+            {Array.isArray(aiData?.checks) && aiData.checks.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-black text-gray-700 uppercase">Verification Checks</div>
+                <div className="space-y-2">
+                  {aiData.checks.map((chk: any) => (
+                    <div
+                      key={chk.id}
+                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-gray-50 border border-gray-100 text-xs"
+                    >
+                      {chk.status === 'PASS' ? (
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      ) : chk.status === 'FAIL' ? (
+                        <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      ) : (
+                        <Clock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                      )}
+                      <div>
+                        <div className="font-bold text-gray-900">{chk.label}</div>
+                        <div className="text-[11px] text-gray-500">{chk.detail}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Owner Contact Card */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs mb-8 flex flex-col sm:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-4">
@@ -448,7 +616,37 @@ export default function PropertyDetailsPage({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          <button
+            onClick={() => {
+              if (!user) {
+                openAuthModal();
+                return;
+              }
+              setInquiryName(user.name || '');
+              setInquiryEmail(user.email || '');
+              setInquiryPhone(user.phone || '');
+              setInquiryMessage(
+                isWorkspace
+                  ? `Hi, I want to directly book this workspace (${property.title}). Please confirm availability & terms.`
+                  : property.purpose === 'RENT'
+                  ? `Hi, I want to take ${property.title} directly on rent. Please share move-in details.`
+                  : `Hi, I am interested in buying ${property.title}.`
+              );
+              setInquirySuccess(false);
+              setContactModalOpen(true);
+            }}
+            className="flex-1 sm:flex-none px-5 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-emerald-500/25 transition-all cursor-pointer"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>
+              {isWorkspace
+                ? 'Book Workspace Directly'
+                : property.purpose === 'RENT'
+                ? 'Take on Rent Directly'
+                : 'Request Direct Deal'}
+            </span>
+          </button>
           <button
             onClick={handleStartChat}
             disabled={startingChat}
@@ -459,14 +657,14 @@ export default function PropertyDetailsPage({
             ) : (
               <MessageCircle className="w-4 h-4" />
             )}
-            <span>Chat with Owner (2-Way)</span>
+            <span>Chat with Owner</span>
           </button>
           <a
             href={`tel:${property.ownerPhone || '+919876543210'}`}
             className="flex-1 sm:flex-none px-5 py-3.5 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-800 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             <Phone className="w-4 h-4" />
-            <span>Call Owner</span>
+            <span>Call</span>
           </a>
         </div>
       </div>

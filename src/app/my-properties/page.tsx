@@ -154,6 +154,25 @@ export default function MyPropertiesPage() {
                     >
                       {prop.status}
                     </span>
+                    {prop.aiVerificationStatus && (
+                      <span
+                        className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
+                          prop.aiVerificationStatus === 'VERIFIED'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : prop.aiVerificationStatus === 'REJECTED'
+                            ? 'bg-red-50 text-red-700 border border-red-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        AI: {prop.aiVerificationStatus}
+                        {typeof prop.aiVerificationScore === 'number' ? ` ${prop.aiVerificationScore}%` : ''}
+                      </span>
+                    )}
+                    {prop.liveVerified && (
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-600 text-white">
+                        Live Verified
+                      </span>
+                    )}
                   </div>
 
                   <h3 className="text-base font-black text-gray-900">{prop.title}</h3>

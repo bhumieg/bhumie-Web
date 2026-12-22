@@ -34,7 +34,16 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ success: true, property });
+    // Never expose private ownership/utility proof document publicly
+    const { liveDocUrl, ...safeProperty } = property;
+
+    return NextResponse.json({
+      success: true,
+      property: {
+        ...safeProperty,
+        hasLiveDoc: Boolean(liveDocUrl),
+      },
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error.message || 'Error fetching property' },

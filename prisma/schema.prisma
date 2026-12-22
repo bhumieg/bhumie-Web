@@ -100,9 +100,33 @@ model Property {
   images          String[]        @default([])
   videoUrl        String?
   amenities       String[]        @default([])
-  verified        Boolean         @default(false)
-  featured        Boolean         @default(false)
-  status          PropertyStatus  @default(ACTIVE)
+  verified               Boolean         @default(false)
+  featured               Boolean         @default(false)
+  status                 PropertyStatus  @default(ACTIVE)
+
+  // Dual Flow: Residential vs Workspace / Direct Take
+  listingCategory        String?         @default("RESIDENTIAL") // RESIDENTIAL, WORKSPACE, COMMERCIAL
+  directBookable         Boolean         @default(true)
+
+  // AI Property Verification
+  aiVerificationStatus   String          @default("PENDING") // PENDING, VERIFIED, NEEDS_REVIEW, REJECTED
+  aiVerificationScore    Int?
+  aiVerificationSummary  String?
+  aiVerificationData     Json?
+  aiVerifiedAt           DateTime?
+
+  // Live Location & Video Verification
+  liveVerificationMethod String?         // LIVE_VIDEO, LIVE_PHOTO, GPS_DOC, NONE
+  liveVerified           Boolean         @default(false)
+  liveVideoUrl           String?
+  livePhotoUrl           String?
+  liveDocUrl             String?         // Private authenticated public_id (ADMIN ONLY)
+  liveGpsLat             Float?
+  liveGpsLng             Float?
+  liveGpsAccuracy        Float?
+  liveLocationDistanceKm Float?
+  liveCapturedAt         DateTime?
+  liveWatermarkText      String?
 
   ownerId         String
   ownerName       String?
@@ -121,6 +145,9 @@ model Property {
   @@index([locality])
   @@index([propertyType])
   @@index([purpose])
+  @@index([listingCategory])
+  @@index([aiVerificationStatus])
+  @@index([liveVerified])
   @@index([priceValue])
   @@index([ownerId])
   @@map("properties")

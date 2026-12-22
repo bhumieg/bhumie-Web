@@ -48,12 +48,12 @@ export default function HomePage() {
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
   const categories = [
-    { name: 'House', icon: HomeIcon, type: 'House' },
-    { name: 'Flat', icon: Building, type: 'Flat' },
-    { name: 'Shop', icon: Store, type: 'Shop' },
-    { name: 'Office', icon: Briefcase, type: 'Office' },
-    { name: 'Room', icon: BedDouble, type: 'Room' },
-    { name: 'PG', icon: Users, type: 'PG' },
+    { name: 'House', icon: HomeIcon, href: '/properties?propertyType=House' },
+    { name: 'Flat', icon: Building, href: '/properties?propertyType=Flat' },
+    { name: 'Workspace', icon: Briefcase, href: '/properties?category=WORKSPACE' },
+    { name: 'Shop', icon: Store, href: '/properties?propertyType=Shop' },
+    { name: 'Room', icon: BedDouble, href: '/properties?propertyType=Room' },
+    { name: 'PG', icon: Users, href: '/properties?propertyType=PG' },
   ];
 
   const popularLocalities = [
@@ -291,58 +291,83 @@ export default function HomePage() {
             <span className="text-blue-600">perfect place</span>
           </h1>
 
-          {/* SEPARATE BUY AND SELL BUTTONS (Requirement 10) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-            {/* BUY PROPERTY BUTTON */}
-            <Link
-              href="/properties?purpose=SALE"
-              className="group relative flex items-center justify-between p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white shadow-xl shadow-blue-600/25 hover:shadow-2xl hover:shadow-blue-600/40 hover:-translate-y-0.5 transition-all cursor-pointer overflow-hidden border border-blue-400/30"
-            >
-              <div className="relative z-10 flex items-center gap-4">
-                <div className="w-13 h-13 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-inner group-hover:scale-110 transition-transform">
-                  <Search className="w-6 h-6" />
-                </div>
-                <div>
-                  <span className="text-[11px] font-black uppercase tracking-widest text-blue-200">
-                    Looking to Purchase or Rent?
-                  </span>
-                  <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                    BUY PROPERTY
-                  </h3>
-                  <p className="text-xs text-blue-100/90 font-medium mt-0.5">
-                    Explore verified apartments, villas, plots & shops
-                  </p>
+          {/* DUAL JOURNEY: DIRECT RENT / WORKSPACE FOR USERS  vs  AI + LIVE VERIFIED OWNER LISTING */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+            {/* FOR USERS: DIRECT RENT, WORKSPACE & BUY */}
+            <div className="group relative p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white shadow-xl shadow-blue-600/25 overflow-hidden border border-blue-400/30">
+              <div className="relative z-10 flex items-start justify-between gap-3 mb-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-inner shrink-0">
+                    <Search className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-widest text-blue-200">
+                      For Tenants, Teams & Buyers
+                    </span>
+                    <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                      DIRECT RENT &amp; WORKSPACE
+                    </h3>
+                    <p className="text-xs text-blue-100/90 font-medium mt-0.5">
+                      Directly book homes, PGs, offices or buy — zero middlemen
+                    </p>
+                  </div>
                 </div>
               </div>
-              <div className="relative z-10 w-10 h-10 rounded-full bg-white/20 flex items-center justify-center group-hover:bg-white group-hover:text-blue-600 transition-all shrink-0">
-                <ChevronRight className="w-5 h-5" />
+
+              <div className="relative z-10 flex flex-wrap gap-2">
+                <Link
+                  href="/properties?purpose=RENT&category=RESIDENTIAL"
+                  className="px-3.5 py-2 rounded-xl bg-white text-blue-700 hover:bg-blue-50 text-xs font-black transition-all shadow-sm"
+                >
+                  Rent Home →
+                </Link>
+                <Link
+                  href="/properties?category=WORKSPACE"
+                  className="px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white border border-white/30 text-xs font-bold backdrop-blur-sm transition-all"
+                >
+                  Book Workspace / Office
+                </Link>
+                <Link
+                  href="/properties?purpose=SALE"
+                  className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold backdrop-blur-sm transition-all"
+                >
+                  Buy Property
+                </Link>
               </div>
               <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/10 blur-xl pointer-events-none" />
-            </Link>
+            </div>
 
-            {/* SELL PROPERTY BUTTON */}
+            {/* FOR OWNERS: LIST & VERIFY WITH AI + LIVE VIDEO */}
             <Link
               href="/post-property"
-              className="group relative flex items-center justify-between p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white shadow-xl shadow-emerald-600/25 hover:shadow-2xl hover:shadow-emerald-600/40 hover:-translate-y-0.5 transition-all cursor-pointer overflow-hidden border border-emerald-400/30"
+              className="group relative flex flex-col justify-between p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white shadow-xl shadow-emerald-600/25 hover:shadow-2xl hover:shadow-emerald-600/40 hover:-translate-y-0.5 transition-all cursor-pointer overflow-hidden border border-emerald-400/30"
             >
-              <div className="relative z-10 flex items-center gap-4">
-                <div className="w-13 h-13 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-inner group-hover:scale-110 transition-transform">
-                  <KeyRound className="w-6 h-6" />
+              <div className="relative z-10 flex items-center justify-between gap-4 mb-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-inner group-hover:scale-110 transition-transform shrink-0">
+                    <KeyRound className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-widest text-emerald-200">
+                      For Property Owners
+                    </span>
+                    <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                      LIST &amp; VERIFY PROPERTY
+                    </h3>
+                    <p className="text-xs text-emerald-100/90 font-medium mt-0.5">
+                      Upload HD Cloudinary photos, AI check &amp; live video location proof
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[11px] font-black uppercase tracking-widest text-emerald-200">
-                    Property Owner or Agent?
-                  </span>
-                  <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                    SELL PROPERTY
-                  </h3>
-                  <p className="text-xs text-emerald-100/90 font-medium mt-0.5">
-                    List for free, reach 10,000+ genuine buyers & tenants
-                  </p>
+                <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center group-hover:bg-white group-hover:text-emerald-600 transition-all shrink-0">
+                  <PlusCircle className="w-5 h-5" />
                 </div>
               </div>
-              <div className="relative z-10 w-10 h-10 rounded-full bg-white/20 flex items-center justify-center group-hover:bg-white group-hover:text-emerald-600 transition-all shrink-0">
-                <PlusCircle className="w-5 h-5" />
+
+              <div className="relative z-10 flex flex-wrap gap-2 text-[10px] font-black uppercase tracking-wide">
+                <span className="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-sm">✓ AI Verified</span>
+                <span className="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-sm">✓ Live Video GPS</span>
+                <span className="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-sm">✓ HD Cloudinary CDN</span>
               </div>
               <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/10 blur-xl pointer-events-none" />
             </Link>
@@ -432,7 +457,7 @@ export default function HomePage() {
               return (
                 <Link
                   key={cat.name}
-                  href={`/properties?propertyType=${cat.type}`}
+                  href={cat.href}
                   className="group flex flex-col items-center justify-center p-3.5 sm:p-4 rounded-2xl bg-white border border-gray-100 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-500/5 transition-all text-center"
                 >
                   <div className="w-12 h-12 rounded-2xl bg-gray-50 group-hover:bg-blue-50 flex items-center justify-center text-gray-700 group-hover:text-blue-600 transition-colors mb-2">
@@ -474,6 +499,8 @@ export default function HomePage() {
               <img
                 src={loc.image}
                 alt={loc.name}
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />

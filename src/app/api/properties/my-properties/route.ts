@@ -24,10 +24,15 @@ export async function GET(req: NextRequest) {
       },
     });
 
+    const safeProperties = properties.map(({ liveDocUrl, ...rest }) => ({
+      ...rest,
+      hasLiveDoc: Boolean(liveDocUrl),
+    }));
+
     return NextResponse.json({
       success: true,
-      total: properties.length,
-      properties,
+      total: safeProperties.length,
+      properties: safeProperties,
     });
   } catch (error: any) {
     console.error('my-properties error:', error);

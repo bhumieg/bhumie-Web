@@ -38,7 +38,13 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ success: true, properties });
+    // Replace raw private doc path with boolean flag (Admin views via /api/admin/properties/[id]/doc signed URL)
+    const sanitized = properties.map(({ liveDocUrl, ...rest }) => ({
+      ...rest,
+      hasLiveDoc: Boolean(liveDocUrl),
+    }));
+
+    return NextResponse.json({ success: true, properties: sanitized });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error.message || 'Error fetching admin properties' },

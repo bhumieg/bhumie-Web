@@ -212,6 +212,12 @@ export default function Navbar() {
               For Rent
             </Link>
             <Link
+              href="/properties?category=WORKSPACE"
+              className="text-sm font-bold text-gray-600 hover:text-indigo-600 transition-colors"
+            >
+              Workspace
+            </Link>
+            <Link
               href="/properties?purpose=SALE"
               className="text-sm font-bold text-gray-600 hover:text-blue-600 transition-colors"
             >
@@ -676,6 +682,13 @@ export default function Navbar() {
                 className="px-3 py-2 rounded-xl text-sm font-bold text-gray-700 hover:bg-gray-50"
               >
                 Flats for Rent
+              </Link>
+              <Link
+                href="/properties?category=WORKSPACE"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-xl text-sm font-bold text-indigo-700 hover:bg-indigo-50"
+              >
+                Workspaces & Offices
               </Link>
               <Link
                 href="/properties?purpose=SALE"

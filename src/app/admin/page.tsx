@@ -31,8 +31,13 @@ import {
   UserCheck,
   UserX,
   Lock,
+  Video,
+  Camera,
+  FileCheck2,
+  RefreshCw,
 } from 'lucide-react';
 import { compressAndResizeImage } from '@/lib/imageCompression';
+import { getOptimizedVideoUrl, getOptimizedImageUrl } from '@/lib/cloudinaryUrl';
 
 export default function AdminPortalPage() {
   const { user, adminLogin, logout } = useAuth();
@@ -62,6 +67,12 @@ export default function AdminPortalPage() {
   const [savingProperty, setSavingProperty] = useState(false);
   const [uploadingModalImages, setUploadingModalImages] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  // AI & Live Verification Inspector Modal
+  const [inspectProp, setInspectProp] = useState<any | null>(null);
+  const [refreshingAiId, setRefreshingAiId] = useState<string | null>(null);
+  const [loadingDocId, setLoadingDocId] = useState<string | null>(null);
+  const [decidingVerifyId, setDecidingVerifyId] = useState<string | null>(null);
 
   const initialPropertyForm = {
     id: '',
@@ -352,6 +363,8 @@ export default function AdminPortalPage() {
         const fd = new FormData();
         fd.append('file', compressedFile);
         fd.append('folder', 'bhumie/properties');
+        fd.append('type', 'property');
+        fd.append('enhance', 'true');
 
         const res = await fetch('/api/upload', {
           method: 'POST',
@@ -389,6 +402,67 @@ export default function AdminPortalPage() {
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
+  };
+
+  const handleRerunAiVerify = async (propId: string) => {
+    setRefreshingAiId(propId);
+    try {
+      const res = await fetch(`/api/admin/properties/${propId}/verify`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success && data.property) {
+        setProperties((prev) => prev.map((p) => (p.id === propId ? { ...p, ...data.property } : p)));
+        setInspectProp((prev: any) => (prev && prev.id === propId ? { ...prev, ...data.property } : prev));
+      } else {
+        alert(data.message || 'AI re-verification failed.');
+      }
+    } catch {
+      alert('Network error running AI verification.');
+    } finally {
+      setRefreshingAiId(null);
+    }
+  };
+
+  const handleOpenProofDoc = async (propId: string) => {
+    setLoadingDocId(propId);
+    try {
+      const res = await fetch(`/api/admin/properties/${propId}/doc`);
+      const data = await res.json();
+      if (data.success && data.signedUrl) {
+        window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        alert(data.message || 'No document available.');
+      }
+    } catch {
+      alert('Failed to fetch signed document link.');
+    } finally {
+      setLoadingDocId(null);
+    }
+  };
+
+  const handleVerificationDecision = async (propId: string, status: 'VERIFIED' | 'REJECTED') => {
+    setDecidingVerifyId(propId);
+    try {
+      const res = await fetch(`/api/admin/properties/${propId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          aiVerificationStatus: status,
+          verified: status === 'VERIFIED',
+          liveVerified: status === 'VERIFIED',
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.property) {
+        setProperties((prev) => prev.map((p) => (p.id === propId ? { ...p, ...data.property } : p)));
+        setInspectProp((prev: any) => (prev && prev.id === propId ? { ...prev, ...data.property } : prev));
+      } else {
+        alert(data.message || 'Could not update verification decision.');
+      }
+    } catch {
+      alert('Network error updating verification status.');
+    } finally {
+      setDecidingVerifyId(null);
+    }
   };
 
   const handleSaveProperty = async (e: React.FormEvent) => {
@@ -672,6 +746,7 @@ export default function AdminPortalPage() {
                       <th className="py-3.5 px-4">Specs & Road</th>
                       <th className="py-3.5 px-4">Owner</th>
                       <th className="py-3.5 px-4">Status</th>
+                      <th className="py-3.5 px-4">AI / Live Proof</th>
                       <th className="py-3.5 px-4 text-center">Verified</th>
                       <th className="py-3.5 px-4 text-center">Featured</th>
                       <th className="py-3.5 px-4 text-right">Actions</th>
@@ -739,6 +814,42 @@ export default function AdminPortalPage() {
                             <option value="RENTED">RENTED</option>
                             <option value="SOLD">SOLD</option>
                           </select>
+                        </td>
+
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setInspectProp(prop)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer inline-flex items-center gap-1 border ${
+                              prop.aiVerificationStatus === 'VERIFIED'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : prop.aiVerificationStatus === 'REJECTED'
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                            title="Inspect AI check & Live video/photo proof"
+                          >
+                            {prop.liveVerificationMethod === 'LIVE_VIDEO' ? (
+                              <Video className="w-3 h-3" />
+                            ) : prop.liveVerificationMethod === 'LIVE_PHOTO' ? (
+                              <Camera className="w-3 h-3" />
+                            ) : prop.hasLiveDoc ? (
+                              <FileCheck2 className="w-3 h-3" />
+                            ) : (
+                              <ShieldCheck className="w-3 h-3" />
+                            )}
+                            <span>
+                              {prop.aiVerificationStatus || 'PENDING'}
+                              {typeof prop.aiVerificationScore === 'number' ? ` ${prop.aiVerificationScore}%` : ''}
+                            </span>
+                          </button>
+                          {prop.liveLocationDistanceKm !== null && prop.liveLocationDistanceKm !== undefined && (
+                            <div className="text-[10px] text-gray-400 font-mono mt-0.5">
+                              {prop.liveLocationDistanceKm < 1
+                                ? `${Math.round(prop.liveLocationDistanceKm * 1000)}m pin match`
+                                : `${Number(prop.liveLocationDistanceKm).toFixed(2)} km`}
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 text-center whitespace-nowrap">
@@ -1563,6 +1674,151 @@ export default function AdminPortalPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* ================= AI & LIVE VERIFICATION INSPECTOR MODAL ================= */}
+      {inspectProp && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-8 max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/60">
+              <div>
+                <h3 className="text-base font-black text-gray-900 flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                  AI &amp; Live Proof Inspector
+                </h3>
+                <p className="text-xs text-gray-500 truncate max-w-md">{inspectProp.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectProp(null)}
+                className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 flex-1 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-200">
+                <div>
+                  <div className="font-black text-gray-900 text-sm">
+                    Status: {inspectProp.aiVerificationStatus || 'PENDING'}{' '}
+                    {typeof inspectProp.aiVerificationScore === 'number'
+                      ? `(${inspectProp.aiVerificationScore}/100)`
+                      : ''}
+                  </div>
+                  <div className="text-gray-600 mt-0.5">
+                    {inspectProp.aiVerificationSummary || 'No AI summary recorded yet.'}
+                  </div>
+                  <div className="text-[11px] text-gray-400 font-mono mt-1">
+                    Method: {inspectProp.liveVerificationMethod || 'NONE'}
+                    {inspectProp.liveLocationDistanceKm !== null &&
+                    inspectProp.liveLocationDistanceKm !== undefined
+                      ? ` • GPS Δ ${Number(inspectProp.liveLocationDistanceKm).toFixed(3)} km`
+                      : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRerunAiVerify(inspectProp.id)}
+                  disabled={refreshingAiId === inspectProp.id}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingAiId === inspectProp.id ? 'animate-spin' : ''}`} />
+                  <span>Re-run AI Check</span>
+                </button>
+              </div>
+
+              {inspectProp.liveVideoUrl && (
+                <div className="space-y-2">
+                  <div className="font-black text-gray-700 uppercase text-[11px]">Owner Live Walkthrough Video</div>
+                  <video
+                    src={getOptimizedVideoUrl(inspectProp.liveVideoUrl, 720)}
+                    controls
+                    playsInline
+                    className="w-full max-h-64 rounded-2xl bg-black"
+                  />
+                </div>
+              )}
+
+              {inspectProp.livePhotoUrl && (
+                <div className="space-y-2">
+                  <div className="font-black text-gray-700 uppercase text-[11px]">Live Geo-Tagged Snapshot</div>
+                  <img
+                    src={getOptimizedImageUrl(inspectProp.livePhotoUrl, 720)}
+                    alt="Live snapshot"
+                    className="w-full max-h-64 rounded-2xl object-cover border border-gray-200"
+                  />
+                </div>
+              )}
+
+              {inspectProp.liveWatermarkText && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[11px]">
+                  {inspectProp.liveWatermarkText}
+                </div>
+              )}
+
+              {inspectProp.hasLiveDoc && (
+                <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-indigo-900 font-bold">
+                    <Lock className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>Private Ownership / Utility Proof Document Available</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenProofDoc(inspectProp.id)}
+                    disabled={loadingDocId === inspectProp.id}
+                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {loadingDocId === inspectProp.id ? 'Opening...' : 'View Signed Doc'}
+                  </button>
+                </div>
+              )}
+
+              {Array.isArray(inspectProp.aiVerificationData?.checks) && (
+                <div className="space-y-1.5">
+                  <div className="font-black text-gray-700 uppercase text-[11px]">AI Check Breakdown</div>
+                  {inspectProp.aiVerificationData.checks.map((c: any) => (
+                    <div key={c.id} className="p-2.5 rounded-xl bg-gray-50 border border-gray-100 flex items-start gap-2">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${
+                          c.status === 'PASS'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : c.status === 'FAIL'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {c.status}
+                      </span>
+                      <div>
+                        <div className="font-bold text-gray-900">{c.label}</div>
+                        <div className="text-gray-500 text-[11px]">{c.detail}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2 bg-gray-50/40">
+              <button
+                type="button"
+                onClick={() => handleVerificationDecision(inspectProp.id, 'REJECTED')}
+                disabled={decidingVerifyId === inspectProp.id}
+                className="px-4 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                Reject Proof
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVerificationDecision(inspectProp.id, 'VERIFIED')}
+                disabled={decidingVerifyId === inspectProp.id}
+                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                Approve &amp; Verify Property
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -4,7 +4,10 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import MapPinPickerModal from '@/components/MapPinPickerModal';
-import { compressAndResizeImage } from '@/lib/imageCompression';
+import LivePropertyVerification, {
+  LiveVerificationPayload,
+} from '@/components/LivePropertyVerification';
+import { compressAndAnalyzeImage, ImageQualityMetrics } from '@/lib/imageCompression';
 import {
   Check,
   ChevronRight,
@@ -29,6 +32,9 @@ import {
   MoveRight,
   Star,
   Compass,
+  AlertTriangle,
+  Video,
+  Camera,
 } from 'lucide-react';
 
 export default function PostPropertyPage() {
@@ -36,16 +42,31 @@ export default function PostPropertyPage() {
   const { user, openAuthModal } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(1);
-  const totalSteps = 6;
+  const totalSteps = 7;
   const [submitting, setSubmitting] = useState(false);
   const [newImageUrl, setNewImageUrl] = useState('');
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
+
+  // Per-photo real client-measured quality metrics (for AI verification)
+  const [imageMetricsMap, setImageMetricsMap] = useState<Record<string, ImageQualityMetrics>>({});
+
+  // Live Verification (Video Shoot / Geo-Photo / Proof Document)
+  const [liveVerification, setLiveVerification] = useState<LiveVerificationPayload>({
+    method: 'NONE',
+  });
+
+  // Live AI Verification preview result
+  const [runningAiVerify, setRunningAiVerify] = useState(false);
+  const [aiResult, setAiResult] = useState<any>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
     // Step 1: Basic Details
     propertyType: 'Flat',
+    listingCategory: 'RESIDENTIAL', // RESIDENTIAL or WORKSPACE
     purpose: 'RENT', // RENT or SALE
+    directBookable: true,
     title: '',
     bhk: '2 BHK',
     carpetArea: '1050',
@@ -96,7 +117,8 @@ export default function PostPropertyPage() {
     ownerPhone: user?.phone || '+91 98765 43210',
   });
 
-  const propertyTypes = ['Flat', 'House', 'Shop', 'Office', 'Room', 'PG'];
+  const propertyTypes = ['Flat', 'House', 'Workspace', 'Office', 'Co-working', 'Shop', 'Room', 'PG'];
+  const workspaceTypes = new Set(['Workspace', 'Office', 'Co-working', 'Shop']);
   const bhkOptions = ['1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
   const furnishingOptions = ['Furnished', 'Semi Furnished', 'Unfurnished'];
 
@@ -150,14 +172,16 @@ export default function PostPropertyPage() {
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        setUploadProgressText(`Compressing & uploading photo ${i + 1} of ${files.length}...`);
+        setUploadProgressText(`Analyzing, enhancing & uploading photo ${i + 1} of ${files.length}...`);
 
-        // Client-side compression: converts heavy 10MB camera photo to clean ~250KB JPEG
-        const compressedFile = await compressAndResizeImage(file);
+        // High-quality compression (up to 1920px, q=0.88) + real sharpness/brightness analysis
+        const { file: compressedFile, metrics } = await compressAndAnalyzeImage(file);
 
         const data = new FormData();
         data.append('file', compressedFile);
         data.append('folder', 'bhumie/properties');
+        data.append('type', 'property');
+        data.append('enhance', 'true');
 
         const res = await fetch('/api/upload', {
           method: 'POST',
@@ -178,6 +202,11 @@ export default function PostPropertyPage() {
             ...prev,
             images: [...prev.images, uploadedUrl],
           }));
+          if (metrics) {
+            setImageMetricsMap((prev) => ({ ...prev, [uploadedUrl]: metrics }));
+          }
+          // Reset prior AI result since photos changed
+          setAiResult(null);
         } else {
           throw new Error(result.message || `Failed to upload ${file.name}`);
         }
@@ -264,6 +293,41 @@ export default function PostPropertyPage() {
     setCurrentStep((prev) => Math.max(1, prev - 1));
   };
 
+  const runAiVerification = async () => {
+    if (!user) {
+      openAuthModal();
+      return;
+    }
+
+    setRunningAiVerify(true);
+    setAiError(null);
+    try {
+      const imageMetrics = formData.images
+        .map((url) => imageMetricsMap[url])
+        .filter(Boolean);
+
+      const res = await fetch('/api/properties/ai-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...formData,
+          imageMetrics,
+          liveVerification,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAiResult(data.verification);
+      } else {
+        setAiError(data.message || 'Could not complete AI verification.');
+      }
+    } catch {
+      setAiError('Network error running AI verification.');
+    } finally {
+      setRunningAiVerify(false);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!user) {
       openAuthModal();
@@ -272,15 +336,23 @@ export default function PostPropertyPage() {
 
     setSubmitting(true);
     try {
+      const imageMetrics = formData.images
+        .map((url) => imageMetricsMap[url])
+        .filter(Boolean);
+
       const res = await fetch('/api/properties', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          imageMetrics,
+          liveVerification,
+        }),
       });
 
       const data = await res.json();
       if (data.success) {
-        alert('Property listing submitted successfully!');
+        alert(data.message || 'Property listing submitted successfully!');
         router.push(`/properties/${data.property.id}`);
       } else {
         alert(data.message || 'Failed to submit property');
@@ -294,24 +366,25 @@ export default function PostPropertyPage() {
 
   const stepLabels = [
     '1. Basic Details',
-    '2. Photos & Media',
+    '2. Photos & Quality',
     '3. Location & Map Pin',
     '4. Price & Specs',
     '5. Amenities',
-    '6. Review & Submit',
+    '6. AI & Live Verify',
+    '7. Review & Publish',
   ];
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto">
       {/* Top Header */}
       <div className="mb-8 text-center sm:text-left">
-        <h1 className="text-3xl font-black text-gray-900 tracking-tight">Add Property Listing</h1>
+        <h1 className="text-3xl font-black text-gray-900 tracking-tight">Add &amp; Verify Property Listing</h1>
         <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
-          Complete the 6 simple steps to post your listing on Bhumie
+          Complete the 7 simple steps — enhanced Cloudinary photos, AI check &amp; live location proof
         </p>
       </div>
 
-      {/* 6-Step Visual Indicator */}
+      {/* 7-Step Visual Indicator */}
       <div className="mb-8">
         <div className="flex items-center justify-between relative">
           <div className="absolute top-1/2 left-0 right-0 h-1 bg-gray-200 -translate-y-1/2 z-0" />
@@ -320,7 +393,7 @@ export default function PostPropertyPage() {
             style={{ width: `${((currentStep - 1) / (totalSteps - 1)) * 100}%` }}
           />
 
-          {[1, 2, 3, 4, 5, 6].map((s) => (
+          {[1, 2, 3, 4, 5, 6, 7].map((s) => (
             <div
               key={s}
               onClick={() => s < currentStep && setCurrentStep(s)}
@@ -356,15 +429,20 @@ export default function PostPropertyPage() {
               <label className="block text-xs font-bold text-gray-700 uppercase mb-2">
                 Property Type
               </label>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {propertyTypes.map((t) => (
                   <button
                     key={t}
                     type="button"
-                    onClick={() => handleInputChange('propertyType', t)}
+                    onClick={() => {
+                      handleInputChange('propertyType', t);
+                      handleInputChange('listingCategory', workspaceTypes.has(t) ? 'WORKSPACE' : 'RESIDENTIAL');
+                    }}
                     className={`py-3 px-2 rounded-2xl text-xs font-bold border transition-all cursor-pointer text-center ${
                       formData.propertyType === t
-                        ? 'bg-blue-50 border-blue-600 text-blue-600 shadow-xs'
+                        ? workspaceTypes.has(t)
+                          ? 'bg-indigo-50 border-indigo-600 text-indigo-700 shadow-xs'
+                          : 'bg-blue-50 border-blue-600 text-blue-600 shadow-xs'
                         : 'border-gray-200 text-gray-700 hover:bg-gray-50'
                     }`}
                   >
@@ -510,7 +588,7 @@ export default function PostPropertyPage() {
                 </p>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
                   <Sparkles className="w-3 h-3" />
-                  <span>Cloudinary CDN Optimized (Auto WebP / AVIF)</span>
+                  <span>Cloudinary Auto-Enhanced HD • WebP / AVIF Fast CDN</span>
                 </div>
               </div>
             </div>
@@ -549,6 +627,19 @@ export default function PostPropertyPage() {
                           <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-black flex items-center gap-1 shadow-sm">
                             <Star className="w-3 h-3 fill-white" />
                             Cover Photo
+                          </span>
+                        )}
+                        {imageMetricsMap[img] && (
+                          <span
+                            className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-black shadow-sm ${
+                              imageMetricsMap[img].qualityScore >= 75
+                                ? 'bg-emerald-600/90 text-white'
+                                : imageMetricsMap[img].qualityScore >= 50
+                                ? 'bg-amber-500/95 text-white'
+                                : 'bg-red-600/90 text-white'
+                            }`}
+                          >
+                            {imageMetricsMap[img].qualityLabel} • {imageMetricsMap[img].qualityScore}%
                           </span>
                         )}
                         <button
@@ -952,13 +1043,140 @@ export default function PostPropertyPage() {
           </div>
         )}
 
-        {/* ================= STEP 6: REVIEW & SUBMIT ================= */}
+        {/* ================= STEP 6: AI & LIVE LOCATION VERIFICATION ================= */}
         {currentStep === 6 && (
           <div className="space-y-6">
             <div>
-              <h2 className="text-xl font-black text-gray-900 mb-1">Review & Submit</h2>
+              <h2 className="text-xl font-black text-gray-900 mb-1 flex items-center gap-2">
+                <ShieldCheck className="w-6 h-6 text-emerald-600" />
+                AI &amp; Live Location Verification
+              </h2>
               <p className="text-xs text-gray-500">
-                Please review your property details before submitting
+                Shoot a quick 5–15 sec live walkthrough video on-site (or click a live geo-photo / attach ownership proof), then run AI verification to earn the trusted verified badge.
+              </p>
+            </div>
+
+            <LivePropertyVerification
+              pinLat={formData.latitude}
+              pinLng={formData.longitude}
+              locality={formData.locality}
+              city={formData.city}
+              value={liveVerification}
+              onChange={(next) => {
+                setLiveVerification(next);
+                setAiResult(null);
+              }}
+              onRequireAuth={openAuthModal}
+              isLoggedIn={Boolean(user)}
+            />
+
+            {/* Run AI Verification Action */}
+            <div className="p-5 rounded-3xl bg-gradient-to-br from-blue-50 to-emerald-50 border border-blue-200/80 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-black text-gray-900 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-blue-600" />
+                    AI Property Verification Scan
+                  </h4>
+                  <p className="text-xs text-gray-600">
+                    Checks photo sharpness, lighting, duplicates, Cloudinary optimization, GPS pin distance &amp; scene authenticity (Gemini Vision AI when enabled).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={runAiVerification}
+                  disabled={runningAiVerify}
+                  className="px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {runningAiVerify ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Verifying...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>{aiResult ? 'Re-run AI Check' : 'Run AI Verification'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {aiError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                  {aiError}
+                </div>
+              )}
+
+              {aiResult && (
+                <div className="bg-white rounded-2xl p-4 border border-gray-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-black ${
+                          aiResult.status === 'VERIFIED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : aiResult.status === 'REJECTED'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {aiResult.status}
+                      </span>
+                      <span className="text-sm font-black text-gray-900">
+                        Score: {aiResult.score}/100
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase text-gray-400">
+                      Engine: {aiResult.engine === 'GEMINI_VISION_AI' ? 'Gemini Vision AI + GPS' : 'Quality + Live GPS'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs font-semibold text-gray-700">{aiResult.summary}</p>
+
+                  <div className="space-y-1.5">
+                    {aiResult.checks?.map((chk: any) => (
+                      <div key={chk.id} className="flex items-start gap-2 text-xs p-2 rounded-xl bg-gray-50">
+                        {chk.status === 'PASS' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : chk.status === 'FAIL' ? (
+                          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <span className="font-bold text-gray-900">{chk.label}: </span>
+                          <span className="text-gray-600">{chk.detail}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {aiResult.suggestions?.length > 0 && (
+                    <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100">
+                      <div className="text-[11px] font-black text-blue-900 uppercase mb-1">
+                        Tips to improve your score
+                      </div>
+                      <ul className="list-disc list-inside text-[11px] text-blue-800 space-y-0.5">
+                        {aiResult.suggestions.map((s: string, i: number) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================= STEP 7: REVIEW & SUBMIT ================= */}
+        {currentStep === 7 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-xl font-black text-gray-900 mb-1">Review &amp; Publish</h2>
+              <p className="text-xs text-gray-500">
+                Please review your property details &amp; verification status before publishing
               </p>
             </div>
 
@@ -977,16 +1195,35 @@ export default function PostPropertyPage() {
                 </div>
               )}
               <div className="flex-1 space-y-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 text-[10px] font-bold uppercase">
                     {formData.purpose}
                   </span>
                   <span className="px-2 py-0.5 rounded-md bg-gray-200 text-gray-700 text-[10px] font-bold uppercase">
                     {formData.propertyType}
                   </span>
-                  {formData.hasLift && (
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-                      Lift Available
+                  {formData.listingCategory === 'WORKSPACE' && (
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 text-[10px] font-bold uppercase">
+                      Workspace
+                    </span>
+                  )}
+                  {liveVerification.method !== 'NONE' && (
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-bold inline-flex items-center gap-1">
+                      {liveVerification.method === 'LIVE_VIDEO' ? (
+                        <Video className="w-3 h-3" />
+                      ) : (
+                        <Camera className="w-3 h-3" />
+                      )}
+                      {liveVerification.method === 'LIVE_VIDEO'
+                        ? 'Live Video Attached'
+                        : liveVerification.method === 'LIVE_PHOTO'
+                        ? 'Live Photo Attached'
+                        : 'Proof Doc Attached'}
+                    </span>
+                  )}
+                  {aiResult && (
+                    <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
+                      AI {aiResult.score}/100 ({aiResult.status})
                     </span>
                   )}
                 </div>
@@ -1007,6 +1244,21 @@ export default function PostPropertyPage() {
                 </div>
               </div>
             </div>
+
+            {liveVerification.method === 'NONE' && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-3">
+                <span>
+                  Tip: Live Video / Geo-Photo verification wasn&apos;t added — your listing will be marked &ldquo;Pending Review&rdquo;.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(6)}
+                  className="px-3 py-1.5 rounded-xl bg-amber-600 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+                >
+                  Verify Now
+                </button>
+              </div>
+            )}
           </div>
         )}
 

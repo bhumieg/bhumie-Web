@@ -94,6 +94,18 @@ export async function PATCH(
     if (body.verified !== undefined) dataToUpdate.verified = Boolean(body.verified);
     if (body.featured !== undefined) dataToUpdate.featured = Boolean(body.featured);
     if (body.status !== undefined) dataToUpdate.status = body.status;
+    if (body.liveVerified !== undefined) dataToUpdate.liveVerified = Boolean(body.liveVerified);
+    if (body.aiVerificationStatus !== undefined) {
+      dataToUpdate.aiVerificationStatus = body.aiVerificationStatus;
+      if (body.aiVerificationStatus === 'VERIFIED') {
+        dataToUpdate.verified = true;
+        if (body.liveVerified === undefined) dataToUpdate.liveVerified = true;
+      }
+      dataToUpdate.aiVerifiedAt = new Date();
+    }
+    if (body.aiVerificationSummary !== undefined) {
+      dataToUpdate.aiVerificationSummary = body.aiVerificationSummary;
+    }
 
     // Owner info
     if (body.ownerName !== undefined) dataToUpdate.ownerName = body.ownerName;
