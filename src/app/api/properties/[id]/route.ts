@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getAuthUser } from '@/lib/auth';
+import {
+  deleteCloudinaryAssets,
+  findRemovedCloudinaryUrls,
+  extractCloudinaryPublicId,
+} from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
 
@@ -131,10 +136,32 @@ export async function PUT(
       },
     });
 
+    // Clean up removed images / replaced video from Cloudinary (non-blocking for response)
+    const assetsToDelete: Array<string | { url: string; resourceType?: 'image' | 'video'; type?: 'upload' | 'authenticated' }> = [];
+    if (body.images !== undefined && Array.isArray(body.images)) {
+      assetsToDelete.push(...findRemovedCloudinaryUrls(existing.images || [], body.images));
+    }
+    if (
+      body.videoUrl !== undefined &&
+      existing.videoUrl &&
+      extractCloudinaryPublicId(existing.videoUrl)?.publicId !==
+        extractCloudinaryPublicId(body.videoUrl)?.publicId
+    ) {
+      assetsToDelete.push({ url: existing.videoUrl, resourceType: 'video' });
+    }
+    const cleanup =
+      assetsToDelete.length > 0 ? await deleteCloudinaryAssets(assetsToDelete) : null;
+
+    const { liveDocUrl: _privateDoc, ...safeUpdated } = updated;
+
     return NextResponse.json({
       success: true,
       message: 'Property updated successfully',
-      property: updated,
+      property: {
+        ...safeUpdated,
+        hasLiveDoc: Boolean(_privateDoc),
+      },
+      mediaCleanup: cleanup,
     });
   } catch (error: any) {
     console.error('update property error:', error);
@@ -172,9 +199,21 @@ export async function DELETE(
 
     await prisma.property.delete({ where: { id } });
 
+    // Remove all associated property images, walkthrough video, live photo, and private doc from Cloudinary
+    const cleanup = await deleteCloudinaryAssets([
+      ...(existing.images || []),
+      existing.videoUrl ? { url: existing.videoUrl, resourceType: 'video' } : null,
+      existing.liveVideoUrl ? { url: existing.liveVideoUrl, resourceType: 'video' } : null,
+      existing.livePhotoUrl ? { url: existing.livePhotoUrl, resourceType: 'image' } : null,
+      existing.liveDocUrl
+        ? { url: existing.liveDocUrl, resourceType: 'image', type: 'authenticated' }
+        : null,
+    ]);
+
     return NextResponse.json({
       success: true,
-      message: 'Property deleted successfully',
+      message: 'Property and its media deleted successfully',
+      mediaCleanup: cleanup,
     });
   } catch (error: any) {
     console.error('delete property error:', error);

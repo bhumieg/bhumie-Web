@@ -509,10 +509,19 @@ export default function AdminPortalPage() {
   };
 
   const handleRemoveModalImage = (index: number) => {
+    const targetUrl = propertyForm.images[index];
     setPropertyForm((prev) => ({
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
+    // In CREATE mode, clean up unsaved uploaded image immediately (EDIT mode cleans up on Save via PATCH)
+    if (modalMode === 'CREATE' && targetUrl && targetUrl.includes('res.cloudinary.com')) {
+      fetch('/api/upload/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: targetUrl, resourceType: 'image' }),
+      }).catch(() => {});
+    }
   };
 
   const handleRerunAiVerify = async (propId: string) => {

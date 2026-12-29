@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getAuthUser } from '@/lib/auth';
+import {
+  deleteCloudinaryAssets,
+  findRemovedCloudinaryUrls,
+  extractCloudinaryPublicId,
+} from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +52,11 @@ export async function PATCH(
     }
 
     const { id } = await params;
+    const existing = await prisma.property.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Property not found' }, { status: 404 });
+    }
+
     const body = await req.json();
 
     const dataToUpdate: any = {};
@@ -117,10 +127,57 @@ export async function PATCH(
       data: dataToUpdate,
     });
 
+    // Clean up removed images / replaced media from Cloudinary
+    const assetsToDelete: Array<string | { url: string; resourceType?: 'image' | 'video'; type?: 'upload' | 'authenticated' }> = [];
+    if (body.images !== undefined && Array.isArray(body.images)) {
+      assetsToDelete.push(...findRemovedCloudinaryUrls(existing.images || [], body.images));
+    }
+    if (
+      body.videoUrl !== undefined &&
+      existing.videoUrl &&
+      extractCloudinaryPublicId(existing.videoUrl)?.publicId !==
+        extractCloudinaryPublicId(body.videoUrl)?.publicId
+    ) {
+      assetsToDelete.push({ url: existing.videoUrl, resourceType: 'video' });
+    }
+    if (
+      body.liveVideoUrl !== undefined &&
+      existing.liveVideoUrl &&
+      extractCloudinaryPublicId(existing.liveVideoUrl)?.publicId !==
+        extractCloudinaryPublicId(body.liveVideoUrl)?.publicId
+    ) {
+      assetsToDelete.push({ url: existing.liveVideoUrl, resourceType: 'video' });
+    }
+    if (
+      body.livePhotoUrl !== undefined &&
+      existing.livePhotoUrl &&
+      extractCloudinaryPublicId(existing.livePhotoUrl)?.publicId !==
+        extractCloudinaryPublicId(body.livePhotoUrl)?.publicId
+    ) {
+      assetsToDelete.push({ url: existing.livePhotoUrl, resourceType: 'image' });
+    }
+    if (
+      body.liveDocUrl !== undefined &&
+      existing.liveDocUrl &&
+      extractCloudinaryPublicId(existing.liveDocUrl, { type: 'authenticated' })?.publicId !==
+        extractCloudinaryPublicId(body.liveDocUrl, { type: 'authenticated' })?.publicId
+    ) {
+      assetsToDelete.push({ url: existing.liveDocUrl, resourceType: 'image', type: 'authenticated' });
+    }
+
+    const cleanup =
+      assetsToDelete.length > 0 ? await deleteCloudinaryAssets(assetsToDelete) : null;
+
+    const { liveDocUrl: _privateDoc, ...safeUpdated } = updated;
+
     return NextResponse.json({
       success: true,
       message: 'Property updated successfully by Admin',
-      property: updated,
+      property: {
+        ...safeUpdated,
+        hasLiveDoc: Boolean(_privateDoc),
+      },
+      mediaCleanup: cleanup,
     });
   } catch (error: any) {
     console.error('admin update property error:', error);
@@ -149,11 +206,27 @@ export async function DELETE(
     }
 
     const { id } = await params;
+    const existing = await prisma.property.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Property not found' }, { status: 404 });
+    }
+
     await prisma.property.delete({ where: { id } });
+
+    const cleanup = await deleteCloudinaryAssets([
+      ...(existing.images || []),
+      existing.videoUrl ? { url: existing.videoUrl, resourceType: 'video' } : null,
+      existing.liveVideoUrl ? { url: existing.liveVideoUrl, resourceType: 'video' } : null,
+      existing.livePhotoUrl ? { url: existing.livePhotoUrl, resourceType: 'image' } : null,
+      existing.liveDocUrl
+        ? { url: existing.liveDocUrl, resourceType: 'image', type: 'authenticated' }
+        : null,
+    ]);
 
     return NextResponse.json({
       success: true,
-      message: 'Property deleted by Admin',
+      message: 'Property and its media deleted by Admin',
+      mediaCleanup: cleanup,
     });
   } catch (error: any) {
     return NextResponse.json(

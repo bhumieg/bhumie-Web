@@ -539,6 +539,28 @@ export default function LivePropertyVerification({
 
   const resetVerification = () => {
     stopCamera();
+    // Best-effort cleanup of unsaved verification media (server guards against deleting saved refs)
+    if (value.videoUrl) {
+      fetch('/api/upload/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: value.videoUrl, resourceType: 'video' }),
+      }).catch(() => {});
+    }
+    if (value.photoUrl) {
+      fetch('/api/upload/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: value.photoUrl, resourceType: 'image' }),
+      }).catch(() => {});
+    }
+    if (value.docPublicId) {
+      fetch('/api/upload/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publicId: value.docPublicId, resourceType: 'image', isPrivate: true }),
+      }).catch(() => {});
+    }
     onChange({ method: 'NONE' });
   };
 

@@ -232,10 +232,19 @@ export default function PostPropertyPage() {
 
   // Image Reordering & Management (Requirement 13)
   const removeImage = (index: number) => {
+    const targetUrl = formData.images[index];
     setFormData((prev) => ({
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
+    // Best-effort cleanup for unsaved uploaded photo (server checks DB refs before deleting)
+    if (targetUrl && targetUrl.includes('res.cloudinary.com')) {
+      fetch('/api/upload/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: targetUrl, resourceType: 'image' }),
+      }).catch(() => {});
+    }
   };
 
   const moveImage = (index: number, direction: 'left' | 'right') => {

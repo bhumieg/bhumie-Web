@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getAuthUser } from '@/lib/auth';
+import { deleteFromCloudinary, extractCloudinaryPublicId } from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,7 +79,11 @@ export async function PATCH(req: NextRequest) {
 
     if (body.name !== undefined) dataToUpdate.name = body.name.trim();
     if (body.phone !== undefined) dataToUpdate.phone = body.phone.trim();
-    if (body.avatar !== undefined) dataToUpdate.avatar = body.avatar.trim();
+    if (body.avatar !== undefined) {
+      dataToUpdate.avatar = typeof body.avatar === 'string' && body.avatar.trim()
+        ? body.avatar.trim()
+        : null;
+    }
     if (body.role && (body.role === 'USER' || body.role === 'OWNER')) {
       dataToUpdate.role = body.role;
     }
@@ -102,6 +107,16 @@ export async function PATCH(req: NextRequest) {
       where: { id: authUser.id },
       data: dataToUpdate,
     });
+
+    // If avatar was replaced or removed, delete the old Cloudinary avatar asset
+    if (
+      body.avatar !== undefined &&
+      authUser.avatar &&
+      extractCloudinaryPublicId(authUser.avatar)?.publicId !==
+        extractCloudinaryPublicId(updatedUser.avatar)?.publicId
+    ) {
+      await deleteFromCloudinary(authUser.avatar);
+    }
 
     return NextResponse.json({
       success: true,
