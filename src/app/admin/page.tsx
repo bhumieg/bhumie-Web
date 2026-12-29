@@ -1217,7 +1217,7 @@ export default function AdminPortalPage() {
                   </h3>
                   <p className="text-[11px] text-gray-500 font-medium">
                     {modalMode === 'CREATE'
-                      ? 'Upload images to Cloudinary and register in database'
+                      ? 'Upload property photos and register the listing'
                       : `Updating property ID: ${propertyForm.id}`}
                   </p>
                 </div>
@@ -1528,7 +1528,7 @@ export default function AdminPortalPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black text-gray-400 uppercase tracking-wider">
-                    Property Photos (Cloudinary)
+                    Property Photos
                   </h4>
                   <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                     Auto-Optimized (WebP / AVIF)
@@ -1553,8 +1553,8 @@ export default function AdminPortalPage() {
                     )}
                     <span className="text-xs font-bold text-gray-800">
                       {uploadingModalImages
-                        ? 'Uploading to Cloudinary...'
-                        : 'Click to Upload Photos to Cloudinary'}
+                        ? 'Uploading & enhancing photos...'
+                        : 'Click to Upload Property Photos'}
                     </span>
                     <span className="text-[10px] text-gray-400 mt-0.5">
                       Instant CDN hosting & automatic compression

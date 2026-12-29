@@ -240,7 +240,7 @@ export async function POST() {
 
     return NextResponse.json({
       success: true,
-      message: `Successfully seeded ${sampleProperties.length} properties and admin user into Neon database!`,
+      message: `Successfully added ${sampleProperties.length} sample properties!`,
     });
   } catch (error: any) {
     console.error('seed error:', error);

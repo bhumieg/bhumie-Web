@@ -330,13 +330,13 @@ export default function LivePropertyVerification({
             if (xhr.status >= 200 && xhr.status < 300 && resp.secure_url) {
               resolve({ secureUrl: resp.secure_url, publicId: resp.public_id });
             } else {
-              reject(new Error(resp.error?.message || `Cloudinary upload failed (${xhr.status})`));
+              reject(new Error(resp.error?.message || `Upload failed (${xhr.status}). Please try again.`));
             }
           } catch {
-            reject(new Error('Unexpected response from Cloudinary upload.'));
+            reject(new Error('Unexpected response while uploading. Please try again.'));
           }
         };
-        xhr.onerror = () => reject(new Error('Network error uploading directly to Cloudinary.'));
+        xhr.onerror = () => reject(new Error('Network error while uploading. Please check your connection.'));
         xhr.send(fd);
       } catch (err: any) {
         reject(err);
@@ -392,7 +392,7 @@ export default function LivePropertyVerification({
 
       setUploading(true);
       setUploadPercent(0);
-      setStatusMsg('Uploading live walkthrough video to Cloudinary CDN...');
+      setStatusMsg('Uploading live walkthrough video...');
 
       try {
         const gps = await gpsPromise;
@@ -474,7 +474,7 @@ export default function LivePropertyVerification({
       const photoFile = await captureStampedFrame(watermarkText);
       if (!photoFile) throw new Error('Failed to capture camera frame.');
 
-      setStatusMsg('Uploading verified live photo to Cloudinary...');
+      setStatusMsg('Uploading verified live photo...');
       const uploaded = await uploadDirectToCloudinary(photoFile, 'image', false);
 
       onChange({
@@ -854,7 +854,7 @@ export default function LivePropertyVerification({
                 Upload Electricity Bill, Property Tax Receipt, or Deed
               </h4>
               <p className="text-xs text-gray-500 max-w-md mx-auto">
-                Can&apos;t visit the property right now? Upload a clear proof photo. It is stored privately on Cloudinary (<code className="font-mono">authenticated</code>) and only visible to Bhumie Admin.
+                Can&apos;t visit the property right now? Upload a clear proof photo. It is stored privately and securely, and is only visible to Bhumie verification reviewers.
               </p>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-indigo-700">
                 <ShieldCheck className="w-3.5 h-3.5" />

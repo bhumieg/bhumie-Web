@@ -262,27 +262,27 @@ export async function verifyPropertyWithAi(
     score += 10;
     checks.push({
       id: 'cloudinary_cdn',
-      label: 'Cloudinary Optimization',
+      label: 'Photo Optimization',
       status: 'PASS',
-      detail: 'All photos are optimized, auto-enhanced & served on Cloudinary CDN.',
+      detail: 'All photos are enhanced & optimized for fast loading.',
     });
   } else if (cloudinaryCount > 0) {
     score += 6;
     checks.push({
       id: 'cloudinary_cdn',
-      label: 'Cloudinary Optimization',
+      label: 'Photo Optimization',
       status: 'WARN',
-      detail: `${cloudinaryCount}/${uniqueImages.length} photos uploaded to Cloudinary CDN.`,
+      detail: `${cloudinaryCount}/${uniqueImages.length} photos uploaded & optimized directly.`,
     });
   } else if (uniqueImages.length > 0) {
     score += 3;
     checks.push({
       id: 'cloudinary_cdn',
-      label: 'Cloudinary Optimization',
+      label: 'Photo Optimization',
       status: 'WARN',
-      detail: 'External photo URLs used instead of direct Cloudinary upload.',
+      detail: 'External photo links used instead of direct device upload.',
     });
-    suggestions.push('Upload photos directly from device so Cloudinary optimizes & enhances them.');
+    suggestions.push('Upload photos directly from your device for automatic enhancement & faster loading.');
   }
 
   // 3. Pixel-level Image Quality & Perceptual Duplicate Check (max 20 pts)
@@ -534,7 +534,7 @@ export async function verifyPropertyWithAi(
           isLiveStrongMatch
             ? `Live ${live.method === 'LIVE_VIDEO' ? 'video' : 'photo'} location matched`
             : 'Photos & details verified'
-        }${engine === 'GEMINI_VISION_AI' ? ' with Gemini Vision AI.' : ' with Quality & GPS check.'}`
+        }${engine === 'GEMINI_VISION_AI' ? ' with Smart AI check.' : ' with Quality & GPS check.'}`
       : status === 'REJECTED'
       ? `Needs replacement (${score}/100) — ${
           images.length === 0

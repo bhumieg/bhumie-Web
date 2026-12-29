@@ -380,7 +380,7 @@ export default function PostPropertyPage() {
       <div className="mb-8 text-center sm:text-left">
         <h1 className="text-3xl font-black text-gray-900 tracking-tight">Add &amp; Verify Property Listing</h1>
         <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
-          Complete the 7 simple steps — enhanced Cloudinary photos, AI check &amp; live location proof
+          Complete the 7 simple steps — enhanced HD photos, smart verification &amp; live location proof
         </p>
       </div>
 
@@ -580,7 +580,7 @@ export default function PostPropertyPage() {
                 </div>
                 <h4 className="text-sm font-bold text-gray-900 mb-1">
                   {uploadingImages
-                    ? uploadProgressText || 'Uploading & Optimizing with Cloudinary...'
+                    ? uploadProgressText || 'Uploading & enhancing photos...'
                     : 'Upload Photos from Device'}
                 </h4>
                 <p className="text-xs text-gray-500 mb-2">
@@ -588,7 +588,7 @@ export default function PostPropertyPage() {
                 </p>
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
                   <Sparkles className="w-3 h-3" />
-                  <span>Cloudinary Auto-Enhanced HD • WebP / AVIF Fast CDN</span>
+                  <span>Auto-Enhanced HD • Fast Loading Photos</span>
                 </div>
               </div>
             </div>
@@ -701,7 +701,7 @@ export default function PostPropertyPage() {
                   type="url"
                   value={newImageUrl}
                   onChange={(e) => setNewImageUrl(e.target.value)}
-                  placeholder="https://images.unsplash.com/photo-..."
+                  placeholder="https://example.com/property-photo.jpg"
                   className="flex-1 px-4 py-2.5 bg-white rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <button
@@ -1079,7 +1079,7 @@ export default function PostPropertyPage() {
                     AI Property Verification Scan
                   </h4>
                   <p className="text-xs text-gray-600">
-                    Checks photo sharpness, lighting, duplicates, Cloudinary optimization, GPS pin distance &amp; scene authenticity (Gemini Vision AI when enabled).
+                    Checks photo sharpness, lighting, duplicates, image optimization, GPS pin distance &amp; property authenticity.
                   </p>
                 </div>
                 <button
@@ -1128,7 +1128,7 @@ export default function PostPropertyPage() {
                       </span>
                     </div>
                     <span className="text-[10px] font-bold uppercase text-gray-400">
-                      Engine: {aiResult.engine === 'GEMINI_VISION_AI' ? 'Gemini Vision AI + GPS' : 'Quality + Live GPS'}
+                      Check Mode: {aiResult.engine === 'GEMINI_VISION_AI' ? 'Smart AI + Live GPS' : 'Quality + Live GPS'}
                     </span>
                   </div>
 

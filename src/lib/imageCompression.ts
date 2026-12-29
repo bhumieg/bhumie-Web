@@ -115,7 +115,7 @@ function measureCanvasQuality(canvas: HTMLCanvasElement): Omit<ImageQualityMetri
     issues.push('Photo looks too dark — try brighter lighting');
   } else if (brightness < 70) {
     score -= 10;
-    issues.push('Slightly dim lighting (Cloudinary will auto-brighten)');
+    issues.push('Slightly dim lighting (we will auto-brighten it)');
   } else if (brightness > 225) {
     score -= 18;
     issues.push('Photo looks overexposed / washed out');

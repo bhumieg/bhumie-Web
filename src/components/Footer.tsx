@@ -120,7 +120,7 @@ export default function Footer() {
         </div>
 
         <div className="pt-8 border-t border-gray-800 text-center text-xs text-gray-500 flex flex-col sm:flex-row justify-between items-center gap-4">
-          <div>&copy; {new Date().getFullYear()} Bhumie. All rights reserved. Powered by Next.js & Neon PostgreSQL.</div>
+          <div>&copy; {new Date().getFullYear()} Bhumie. All rights reserved.</div>
           <div className="flex gap-6">
             <span className="hover:text-gray-400 cursor-pointer">Privacy Policy</span>
             <span className="hover:text-gray-400 cursor-pointer">Terms of Service</span>

@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            message: errors.join(', ') || 'Failed to upload image(s) to Cloudinary.',
+            message: errors.join(', ') || 'Failed to upload image(s). Please try again.',
           },
           { status: 500 }
         );
@@ -156,7 +156,7 @@ export async function POST(req: NextRequest) {
         assets: uploadedItems,
         enhanced: shouldEnhance,
         isPrivate: isPrivateDoc,
-        message: `${uploadedItems.length} file(s) uploaded & optimized via Cloudinary.`,
+        message: `${uploadedItems.length} file(s) uploaded & optimized successfully.`,
       });
     }
 
@@ -197,7 +197,7 @@ export async function POST(req: NextRequest) {
 
     if (!uploadResult.success) {
       return NextResponse.json(
-        { success: false, message: uploadResult.error || 'Cloudinary upload failed' },
+        { success: false, message: uploadResult.error || 'File upload failed. Please try again.' },
         { status: 500 }
       );
     }

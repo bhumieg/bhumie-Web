@@ -355,7 +355,7 @@ export default function HomePage() {
                       LIST &amp; VERIFY PROPERTY
                     </h3>
                     <p className="text-xs text-emerald-100/90 font-medium mt-0.5">
-                      Upload HD Cloudinary photos, AI check &amp; live video location proof
+                      Upload crisp HD photos, smart verification &amp; live video location proof
                     </p>
                   </div>
                 </div>
@@ -367,7 +367,7 @@ export default function HomePage() {
               <div className="relative z-10 flex flex-wrap gap-2 text-[10px] font-black uppercase tracking-wide">
                 <span className="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-sm">✓ AI Verified</span>
                 <span className="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-sm">✓ Live Video GPS</span>
-                <span className="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-sm">✓ HD Cloudinary CDN</span>
+                <span className="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-sm">✓ HD Fast Photos</span>
               </div>
               <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/10 blur-xl pointer-events-none" />
             </Link>
@@ -545,7 +545,7 @@ export default function HomePage() {
             <Database className="w-10 h-10 text-blue-600 mx-auto mb-3" />
             <h3 className="text-lg font-black text-gray-900 mb-1">Database Ready</h3>
             <p className="text-xs text-gray-600 max-w-md mx-auto mb-4">
-              Your Neon PostgreSQL database is connected. Click below to load sample verified properties matching the Delhi-NCR listings shown in your design.
+              Your platform is ready. Click below to load sample verified properties across Delhi-NCR.
             </p>
             <button
               onClick={handleSeed}
