@@ -32,7 +32,11 @@ import {
   Check,
   AlertTriangle,
   Briefcase,
+  Handshake,
+  Calendar,
+  IdCard,
 } from 'lucide-react';
+import ConnectionStepper from '@/components/ConnectionStepper';
 import {
   getOptimizedImageUrl,
   getResponsiveSrcSet,
@@ -62,9 +66,64 @@ export default function PropertyDetailsPage({
   const [submittingInquiry, setSubmittingInquiry] = useState(false);
   const [startingChat, setStartingChat] = useState(false);
 
+  // 5-Step Buyer-Seller Connection Tracking & Schedule Visit Modal
+  const [myConnection, setMyConnection] = useState<any>(null);
+  const [ownerIncomingCount, setOwnerIncomingCount] = useState(0);
+  const [visitModalOpen, setVisitModalOpen] = useState(false);
+  const [visitDate, setVisitDate] = useState('');
+  const [visitTimeSlot, setVisitTimeSlot] = useState('Morning (10 AM - 12 PM)');
+  const [visitNote, setVisitNote] = useState('');
+  const [submittingVisit, setSubmittingVisit] = useState(false);
+
   useEffect(() => {
     fetchProperty();
   }, [id]);
+
+  useEffect(() => {
+    if (!user || !id) return;
+    fetch(`/api/connections?propertyId=${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) {
+          setMyConnection(d.connection || null);
+          setOwnerIncomingCount(d.incomingCount || 0);
+        }
+      })
+      .catch(() => {});
+  }, [user, id]);
+
+  const handleScheduleVisit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      openAuthModal();
+      return;
+    }
+    setSubmittingVisit(true);
+    try {
+      const res = await fetch('/api/connections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          propertyId: id,
+          visitDate,
+          visitTimeSlot,
+          buyerNote: visitNote,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setMyConnection(data.connection);
+        setVisitModalOpen(false);
+        alert(data.message || 'Visit request sent!');
+      } else {
+        alert(data.message || 'Could not schedule visit.');
+      }
+    } catch {
+      alert('Network error scheduling visit.');
+    } finally {
+      setSubmittingVisit(false);
+    }
+  };
 
   const handleStartChat = async () => {
     if (!user) {
@@ -218,8 +277,31 @@ export default function PropertyDetailsPage({
     ? getVideoPosterUrl(property.liveVideoUrl, 720)
     : '';
 
+  const isUnavailable = property.status === 'SOLD' || property.status === 'RENTED';
+  const isOwnerViewing = Boolean(user && property.ownerId === user.id);
+
   return (
     <div className="min-h-screen pb-28 pt-4 sm:pt-8 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
+      {/* Unavailable Banner when Sold / Rented */}
+      {isUnavailable && (
+        <div className="mb-4 p-4 rounded-2xl bg-gray-900 text-white flex flex-wrap items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+            <span>
+              This property is currently marked <strong>{property.status}</strong> and is unavailable for new requests.
+            </span>
+          </div>
+          {isOwnerViewing && (
+            <Link
+              href="/my-properties"
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold"
+            >
+              Re-list as Available
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* Top Bar with Back, Share, Favorite */}
       <div className="flex items-center justify-between mb-4">
         <button
@@ -582,6 +664,96 @@ export default function PropertyDetailsPage({
         </div>
       )}
 
+      {/* 5-Step Connection Tracking & Schedule Visit Card */}
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs mb-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-black text-gray-900 flex items-center gap-2">
+              <Handshake className="w-5 h-5 text-blue-600" />
+              Connection &amp; Visit Tracker
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Easy 5-step process — view, connect/visit, get Lead ID, negotiate, and dual-confirm deal closure.
+            </p>
+          </div>
+          {myConnection?.leadId && (
+            <span className="px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-black font-mono inline-flex items-center gap-1.5">
+              <IdCard className="w-3.5 h-3.5" /> {myConnection.leadId}
+            </span>
+          )}
+        </div>
+
+        <ConnectionStepper
+          stage={myConnection?.stage || null}
+          dealOutcome={myConnection?.dealOutcome || null}
+          leadId={myConnection?.leadId || null}
+        />
+
+        <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100">
+          {isOwnerViewing ? (
+            <>
+              <span className="text-xs text-gray-600 font-semibold">
+                You own this property • <strong>{ownerIncomingCount}</strong> buyer connection(s) received
+              </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/deals?tab=seller"
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  Manage Leads &amp; Deals →
+                </Link>
+                <Link
+                  href={`/properties/${property.id}/edit`}
+                  className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold"
+                >
+                  Edit Property
+                </Link>
+              </div>
+            </>
+          ) : myConnection ? (
+            <>
+              <span className="text-xs font-semibold text-blue-800">
+                Current Stage: <strong>{myConnection.stage}</strong>
+                {myConnection.visitDate ? ` • Visit: ${myConnection.visitDate}` : ''}
+                {myConnection.dealOutcome && myConnection.dealOutcome !== 'IN_PROGRESS'
+                  ? ` • ${myConnection.dealOutcome.replace(/_/g, ' ')}`
+                  : ''}
+              </span>
+              <Link
+                href="/deals"
+                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+              >
+                Open My Deals &amp; Confirm →
+              </Link>
+            </>
+          ) : isUnavailable ? (
+            <span className="text-xs font-bold text-gray-500">
+              Property is currently {property.status} — new visit requests are paused.
+            </span>
+          ) : (
+            <>
+              <span className="text-xs text-gray-500">
+                Step 1 completed (Property Viewed). Ready to visit or negotiate directly?
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    openAuthModal();
+                    return;
+                  }
+                  setVisitModalOpen(true);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Calendar className="w-4 h-4" />
+                <span>Connect / Schedule Visit</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
       {/* Owner Contact Card */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs mb-8 flex flex-col sm:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-4">
@@ -617,36 +789,29 @@ export default function PropertyDetailsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          <button
-            onClick={() => {
-              if (!user) {
-                openAuthModal();
-                return;
-              }
-              setInquiryName(user.name || '');
-              setInquiryEmail(user.email || '');
-              setInquiryPhone(user.phone || '');
-              setInquiryMessage(
-                isWorkspace
-                  ? `Hi, I want to directly book this workspace (${property.title}). Please confirm availability & terms.`
+          {!isUnavailable && !isOwnerViewing && (
+            <button
+              onClick={() => {
+                if (!user) {
+                  openAuthModal();
+                  return;
+                }
+                setVisitModalOpen(true);
+              }}
+              className="flex-1 sm:flex-none px-5 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-emerald-500/25 transition-all cursor-pointer"
+            >
+              <Calendar className="w-4 h-4" />
+              <span>
+                {myConnection
+                  ? 'Update Visit / Deal'
+                  : isWorkspace
+                  ? 'Schedule Visit / Book Workspace'
                   : property.purpose === 'RENT'
-                  ? `Hi, I want to take ${property.title} directly on rent. Please share move-in details.`
-                  : `Hi, I am interested in buying ${property.title}.`
-              );
-              setInquirySuccess(false);
-              setContactModalOpen(true);
-            }}
-            className="flex-1 sm:flex-none px-5 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-emerald-500/25 transition-all cursor-pointer"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>
-              {isWorkspace
-                ? 'Book Workspace Directly'
-                : property.purpose === 'RENT'
-                ? 'Take on Rent Directly'
-                : 'Request Direct Deal'}
-            </span>
-          </button>
+                  ? 'Schedule Visit / Rent Now'
+                  : 'Connect / Schedule Visit'}
+              </span>
+            </button>
+          )}
           <button
             onClick={handleStartChat}
             disabled={startingChat}
@@ -693,6 +858,87 @@ export default function PropertyDetailsPage({
           </a>
         </div>
       </div>
+
+      {/* Schedule Visit / Connect Request Modal */}
+      {visitModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 sm:p-7 border border-gray-100">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
+              <div>
+                <h3 className="text-lg font-black text-gray-900">Connect / Schedule Visit</h3>
+                <p className="text-xs text-gray-500 truncate max-w-xs">{property.title}</p>
+              </div>
+              <button
+                onClick={() => setVisitModalOpen(false)}
+                className="text-gray-400 hover:text-gray-700 p-1 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleScheduleVisit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
+                  Preferred Visit Date
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={visitDate}
+                  onChange={(e) => setVisitDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
+                  Preferred Time Slot
+                </label>
+                <select
+                  value={visitTimeSlot}
+                  onChange={(e) => setVisitTimeSlot(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold bg-white text-gray-800"
+                >
+                  <option value="Morning (10 AM - 12 PM)">Morning (10 AM - 12 PM)</option>
+                  <option value="Afternoon (12 PM - 4 PM)">Afternoon (12 PM - 4 PM)</option>
+                  <option value="Evening (4 PM - 7 PM)">Evening (4 PM - 7 PM)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
+                  Note for Owner (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={visitNote}
+                  onChange={(e) => setVisitNote(e.target.value)}
+                  placeholder="Share move-in date, family/team size, or questions..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs text-gray-800"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingVisit}
+                className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {submittingVisit ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <Calendar className="w-4 h-4" />
+                    <span>Send Connect &amp; Visit Request</span>
+                  </>
+                )}
+              </button>
+              <p className="text-[11px] text-gray-500 text-center">
+                Once the owner accepts, your Unique Lead ID is generated in <strong>My Deals</strong>.
+              </p>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Inquiry / Chat Modal */}
       {contactModalOpen && (

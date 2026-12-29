@@ -86,6 +86,11 @@ export default function EditPropertyPage({
           locality: data.property.locality || '',
           city: data.property.city || '',
           address: data.property.address || '',
+          floor: data.property.floor || '',
+          totalFloors: data.property.totalFloors || '',
+          balconies: data.property.balconies ?? 0,
+          hasLift: Boolean(data.property.hasLift),
+          roadWidth: data.property.roadWidth || '',
           images: data.property.images || [],
           amenities: data.property.amenities || [],
           status: data.property.status || 'ACTIVE',
@@ -186,6 +191,38 @@ export default function EditPropertyPage({
         </div>
 
         <form onSubmit={handleUpdate} className="space-y-6">
+          {/* Availability & Purpose Controls */}
+          <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                Availability Status
+              </label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-bold bg-white"
+              >
+                <option value="ACTIVE">AVAILABLE (Live on site)</option>
+                <option value="RENTED">RENTED (Hidden / Unavailable)</option>
+                <option value="SOLD">SOLD (Hidden / Unavailable)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                Listing Purpose
+              </label>
+              <select
+                value={formData.purpose}
+                onChange={(e) => setFormData({ ...formData, purpose: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-bold bg-white"
+              >
+                <option value="RENT">For Rent / Workspace</option>
+                <option value="SALE">For Sale</option>
+              </select>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-bold text-gray-700 uppercase mb-2">Title</label>
             <input
@@ -254,6 +291,59 @@ export default function EditPropertyPage({
               />
             </div>
           </div>
+
+          {/* Building Specs */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">Floor</label>
+              <input
+                type="text"
+                value={formData.floor || ''}
+                onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
+                placeholder="e.g. 2nd Floor"
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">Total Floors</label>
+              <input
+                type="text"
+                value={formData.totalFloors || ''}
+                onChange={(e) => setFormData({ ...formData, totalFloors: e.target.value })}
+                placeholder="e.g. 14"
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">Balconies</label>
+              <input
+                type="number"
+                value={formData.balconies ?? 0}
+                onChange={(e) => setFormData({ ...formData, balconies: parseInt(e.target.value) || 0 })}
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5">Road Width</label>
+              <input
+                type="text"
+                value={formData.roadWidth || ''}
+                onChange={(e) => setFormData({ ...formData, roadWidth: e.target.value })}
+                placeholder="e.g. 40 ft"
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(formData.hasLift)}
+              onChange={(e) => setFormData({ ...formData, hasLift: e.target.checked })}
+              className="w-4 h-4 rounded text-blue-600"
+            />
+            <span>Lift / Elevator Available</span>
+          </label>
 
           {/* Photos */}
           <div>

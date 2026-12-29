@@ -38,6 +38,8 @@ import {
   Camera,
   FileCheck2,
   RefreshCw,
+  Handshake,
+  IdCard,
 } from 'lucide-react';
 import { compressAndResizeImage } from '@/lib/imageCompression';
 import { getOptimizedVideoUrl, getOptimizedImageUrl } from '@/lib/cloudinaryUrl';
@@ -50,7 +52,7 @@ export default function AdminPortalPage() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'STATS' | 'PROPERTIES' | 'USERS' | 'CHATS' | 'INQUIRIES'>('PROPERTIES');
+  const [activeTab, setActiveTab] = useState<'STATS' | 'PROPERTIES' | 'USERS' | 'CONNECTIONS' | 'CHATS' | 'INQUIRIES'>('PROPERTIES');
   const [stats, setStats] = useState<any>(null);
   const [properties, setProperties] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
@@ -63,6 +65,12 @@ export default function AdminPortalPage() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [selectedChatDetail, setSelectedChatDetail] = useState<any | null>(null);
   const [loadingChatDetail, setLoadingChatDetail] = useState(false);
+
+  // Admin Connections & Dual Confirmation Deals Monitoring
+  const [connectionsList, setConnectionsList] = useState<any[]>([]);
+  const [connectionOutcomeFilter, setConnectionOutcomeFilter] = useState<string>('ALL');
+  const [connectionSearch, setConnectionSearch] = useState('');
+  const [resolvingConnId, setResolvingConnId] = useState<string | null>(null);
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -160,10 +168,60 @@ export default function AdminPortalPage() {
       if (activeTab === 'CHATS') {
         await fetchAdminChats(chatSearch);
       }
+
+      if (activeTab === 'CONNECTIONS') {
+        await fetchAdminConnections(connectionOutcomeFilter, connectionSearch);
+      }
     } catch (err) {
       console.error(err);
     } finally {
       setLoadingData(false);
+    }
+  };
+
+  const fetchAdminConnections = async (outcome: string = 'ALL', searchText: string = '') => {
+    try {
+      const res = await fetch(
+        `/api/admin/connections?outcome=${encodeURIComponent(outcome)}&search=${encodeURIComponent(searchText.trim())}`
+      );
+      const data = await res.json();
+      if (data.success) {
+        setConnectionsList(data.connections || []);
+      }
+    } catch (err) {
+      console.error('Error fetching admin connections:', err);
+    }
+  };
+
+  const handleResolveConnection = async (
+    connId: string,
+    dealOutcome: 'DEAL_VERIFIED' | 'DEAL_UNSUCCESSFUL' | 'IN_PROGRESS'
+  ) => {
+    const note =
+      dealOutcome === 'DEAL_VERIFIED'
+        ? 'Verified by Admin'
+        : dealOutcome === 'DEAL_UNSUCCESSFUL'
+        ? 'Marked unsuccessful by Admin'
+        : 'Reopened for confirmation by Admin';
+    setResolvingConnId(connId);
+    try {
+      const res = await fetch(`/api/admin/connections/${connId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dealOutcome, adminResolutionNote: note }),
+      });
+      const data = await res.json();
+      if (data.success && data.connection) {
+        setConnectionsList((prev) =>
+          prev.map((c) => (c.id === connId ? data.connection : c))
+        );
+      } else {
+        alert(data.message || 'Could not resolve deal.');
+      }
+    } catch {
+      alert('Network error resolving deal.');
+    } finally {
+      setResolvingConnId(null);
     }
   };
 
@@ -715,6 +773,13 @@ export default function AdminPortalPage() {
             icon: Users,
           },
           {
+            id: 'CONNECTIONS',
+            label: `Connections & Deals${
+              stats?.underVerificationDeals > 0 ? ` (${stats.underVerificationDeals} Review)` : ''
+            }`,
+            icon: Handshake,
+          },
+          {
             id: 'CHATS',
             label: `Chat Monitor${chatsList.length > 0 ? ` (${chatsList.length})` : stats?.totalConversations ? ` (${stats.totalConversations})` : ''}`,
             icon: MessageCircle,
@@ -1230,6 +1295,153 @@ export default function AdminPortalPage() {
         </div>
       )}
 
+      {/* ================= TAB: CONNECTIONS & DUAL CONFIRMATION DEALS ================= */}
+      {activeTab === 'CONNECTIONS' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {['ALL', 'UNDER_VERIFICATION', 'DEAL_VERIFIED', 'AWAITING_CONFIRMATION', 'DEAL_UNSUCCESSFUL'].map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => {
+                    setConnectionOutcomeFilter(o);
+                    fetchAdminConnections(o, connectionSearch);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                    connectionOutcomeFilter === o
+                      ? o === 'UNDER_VERIFICATION'
+                        ? 'bg-amber-600 text-white'
+                        : o === 'DEAL_VERIFIED'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-blue-600 text-white'
+                      : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  {o.replace(/_/g, ' ')}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={connectionSearch}
+                onChange={(e) => setConnectionSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && fetchAdminConnections(connectionOutcomeFilter, connectionSearch)}
+                placeholder="Search Lead ID, buyer, seller..."
+                className="px-3.5 py-2 bg-white rounded-xl border border-gray-200 text-xs font-semibold"
+              />
+              <button
+                type="button"
+                onClick={() => fetchAdminConnections(connectionOutcomeFilter, connectionSearch)}
+                className="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl border border-gray-100 overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold uppercase tracking-wider">
+                  <tr>
+                    <th className="py-3.5 px-4">Lead ID / Stage</th>
+                    <th className="py-3.5 px-4">Property</th>
+                    <th className="py-3.5 px-4">Buyer ↔ Seller</th>
+                    <th className="py-3.5 px-4 text-center">Confirmations</th>
+                    <th className="py-3.5 px-4">Outcome</th>
+                    <th className="py-3.5 px-4 text-right">Admin Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 font-medium">
+                  {connectionsList.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-gray-400">
+                        No buyer–seller connections found for this filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    connectionsList.map((c) => (
+                      <tr key={c.id} className="hover:bg-gray-50/70">
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-mono font-black text-indigo-700">
+                            {c.leadId || 'Pending Accept'}
+                          </div>
+                          <div className="text-[10px] text-gray-500 font-bold">{c.stage}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <Link
+                            href={`/properties/${c.property?.id}`}
+                            target="_blank"
+                            className="font-bold text-gray-900 hover:text-blue-600 line-clamp-1"
+                          >
+                            {c.property?.title}
+                          </Link>
+                          <div className="text-[10px] text-gray-500">
+                            {c.property?.priceDisplay} • Status: <strong>{c.property?.status}</strong>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap text-[11px]">
+                          <div>
+                            <span className="text-blue-700 font-bold">Buyer:</span>{' '}
+                            {c.buyer?.name || c.buyer?.email}
+                          </div>
+                          <div>
+                            <span className="text-emerald-700 font-bold">Seller:</span>{' '}
+                            {c.owner?.name || c.owner?.email}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-center whitespace-nowrap text-[10px] font-black">
+                          <div>Seller: {c.sellerConfirmation}</div>
+                          <div>Buyer: {c.buyerConfirmation}</div>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                              c.dealOutcome === 'DEAL_VERIFIED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : c.dealOutcome === 'UNDER_VERIFICATION'
+                                ? 'bg-amber-100 text-amber-800'
+                                : c.dealOutcome === 'DEAL_UNSUCCESSFUL'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-gray-100 text-gray-700'
+                            }`}
+                          >
+                            {c.dealOutcome.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={resolvingConnId === c.id}
+                              onClick={() => handleResolveConnection(c.id, 'DEAL_VERIFIED')}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Verify Deal
+                            </button>
+                            <button
+                              type="button"
+                              disabled={resolvingConnId === c.id}
+                              onClick={() => handleResolveConnection(c.id, 'DEAL_UNSUCCESSFUL')}
+                              className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Mark Failed
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ================= TAB: BUYER <-> SELLER CHAT COMMUNICATIONS ================= */}
       {activeTab === 'CHATS' && (
         <div className="space-y-4">
@@ -1509,7 +1721,7 @@ export default function AdminPortalPage() {
 
       {/* ================= TAB 4: STATS ================= */}
       {activeTab === 'STATS' && stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <div className="p-6 bg-white rounded-3xl border border-gray-100 shadow-xs">
             <Building className="w-8 h-8 text-blue-600 mb-2" />
             <div className="text-2xl font-black text-gray-900">{stats.totalProperties}</div>
@@ -1539,6 +1751,14 @@ export default function AdminPortalPage() {
             <div className="text-2xl font-black text-gray-900">{stats.totalConversations ?? 0}</div>
             <div className="text-xs text-gray-500">
               Buyer–Seller Chats ({stats.totalChatMessages ?? 0} msgs)
+            </div>
+          </div>
+
+          <div className="p-6 bg-white rounded-3xl border border-gray-100 shadow-xs">
+            <Handshake className="w-8 h-8 text-blue-600 mb-2" />
+            <div className="text-2xl font-black text-gray-900">{stats.verifiedDeals ?? 0}</div>
+            <div className="text-xs text-gray-500">
+              Verified Deals ({stats.totalConnections ?? 0} total • {stats.underVerificationDeals ?? 0} review)
             </div>
           </div>
         </div>

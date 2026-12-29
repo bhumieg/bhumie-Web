@@ -14,6 +14,9 @@ import {
   Loader2,
   AlertCircle,
   MapPin,
+  Handshake,
+  CheckCircle2,
+  RotateCcw,
 } from 'lucide-react';
 
 export default function MyPropertiesPage() {
@@ -21,6 +24,32 @@ export default function MyPropertiesPage() {
   const [properties, setProperties] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const handleAvailabilityToggle = async (prop: any) => {
+    const isUnavailable = prop.status === 'SOLD' || prop.status === 'RENTED';
+    const nextStatus = isUnavailable ? 'ACTIVE' : prop.purpose === 'SALE' ? 'SOLD' : 'RENTED';
+    setTogglingId(prop.id);
+    try {
+      const res = await fetch(`/api/properties/${prop.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setProperties((prev) =>
+          prev.map((p) => (p.id === prop.id ? { ...p, status: nextStatus } : p))
+        );
+      } else {
+        alert(data.message || 'Could not update availability');
+      }
+    } catch {
+      alert('Network error updating availability');
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   useEffect(() => {
     if (user) {
@@ -93,13 +122,22 @@ export default function MyPropertiesPage() {
           </p>
         </div>
 
-        <Link
-          href="/post-property"
-          className="px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 cursor-pointer w-fit"
-        >
-          <PlusCircle className="w-4 h-4" />
-          Add New Property
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/deals?tab=seller"
+            className="px-4 py-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-2"
+          >
+            <Handshake className="w-4 h-4" />
+            <span>Leads &amp; Deals</span>
+          </Link>
+          <Link
+            href="/post-property"
+            className="px-5 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 cursor-pointer w-fit"
+          >
+            <PlusCircle className="w-4 h-4" />
+            Add New Property
+          </Link>
+        </div>
       </div>
 
       {loading ? (
@@ -190,6 +228,20 @@ export default function MyPropertiesPage() {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full md:w-auto pt-4 md:pt-0 border-t md:border-t-0 border-gray-100">
                 {/* Inquiries & Favorites stats */}
                 <div className="flex items-center justify-around sm:justify-start gap-4 px-4 py-2 bg-gray-50 rounded-2xl border border-gray-100 text-center">
+                  <Link
+                    href="/deals?tab=seller"
+                    className="text-center hover:opacity-80"
+                    title="Manage Leads & Deals"
+                  >
+                    <div className="flex items-center justify-center gap-1 text-xs font-black text-gray-900">
+                      <Handshake className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{prop._count?.connections || 0}</span>
+                    </div>
+                    <span className="text-[10px] text-gray-400">Connections</span>
+                  </Link>
+
+                  <div className="h-6 w-[1px] bg-gray-200" />
+
                   <div>
                     <div className="flex items-center justify-center gap-1 text-xs font-black text-gray-900">
                       <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
@@ -209,8 +261,36 @@ export default function MyPropertiesPage() {
                   </div>
                 </div>
 
-                {/* Edit & Delete Action Buttons */}
-                <div className="flex items-center gap-2">
+                {/* Edit, Availability Toggle & Delete Action Buttons */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleAvailabilityToggle(prop)}
+                    disabled={togglingId === prop.id}
+                    className={`px-3 py-2 rounded-xl font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 ${
+                      prop.status === 'SOLD' || prop.status === 'RENTED'
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'
+                    }`}
+                    title={
+                      prop.status === 'SOLD' || prop.status === 'RENTED'
+                        ? 'Re-list property as Available'
+                        : `Mark property as ${prop.purpose === 'SALE' ? 'SOLD' : 'RENTED'}`
+                    }
+                  >
+                    {prop.status === 'SOLD' || prop.status === 'RENTED' ? (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Mark Available</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{prop.purpose === 'SALE' ? 'Mark Sold' : 'Mark Rented'}</span>
+                      </>
+                    )}
+                  </button>
+
                   <Link
                     href={`/properties/${prop.id}`}
                     className="p-2.5 rounded-xl border border-gray-200 text-gray-600 hover:text-blue-600 hover:bg-gray-50 cursor-pointer"

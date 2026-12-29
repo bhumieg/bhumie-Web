@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
           select: {
             favorites: true,
             inquiries: true,
+            connections: true,
           },
         },
       },

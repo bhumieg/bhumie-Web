@@ -21,6 +21,7 @@ import {
   Check,
   ChevronRight,
   Camera,
+  Handshake,
 } from 'lucide-react';
 import { notificationManager } from '@/lib/browserNotifications';
 import { BHUMIE_LOGO_URL, BHUMIE_LOGO_SRCSET } from '@/lib/cloudinaryUrl';
@@ -461,6 +462,15 @@ export default function Navbar() {
                     </Link>
 
                     <Link
+                      href="/deals"
+                      onClick={() => setDropdownOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-xl"
+                    >
+                      <Handshake className="w-4 h-4 text-emerald-600" />
+                      My Visits &amp; Deals
+                    </Link>
+
+                    <Link
                       href="/my-properties"
                       onClick={() => setDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 rounded-xl"
@@ -758,6 +768,13 @@ export default function Navbar() {
                     className="block px-3 py-2 rounded-xl text-sm font-bold text-gray-700 hover:bg-gray-50"
                   >
                     My Profile & Verification
+                  </Link>
+                  <Link
+                    href="/deals"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-xl text-sm font-bold text-emerald-700 hover:bg-emerald-50"
+                  >
+                    My Visits &amp; Deals
                   </Link>
                   <Link
                     href="/my-properties"

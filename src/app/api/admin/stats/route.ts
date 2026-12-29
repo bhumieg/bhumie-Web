@@ -22,6 +22,9 @@ export async function GET(req: NextRequest) {
       totalInquiries,
       totalConversations,
       totalChatMessages,
+      totalConnections,
+      verifiedDeals,
+      underVerificationDeals,
     ] = await Promise.all([
       prisma.property.count(),
       prisma.property.count({ where: { status: 'ACTIVE' } }),
@@ -33,6 +36,9 @@ export async function GET(req: NextRequest) {
       prisma.inquiry.count(),
       prisma.conversation.count(),
       prisma.chatMessage.count(),
+      prisma.propertyConnection.count(),
+      prisma.propertyConnection.count({ where: { dealOutcome: 'DEAL_VERIFIED' } }),
+      prisma.propertyConnection.count({ where: { dealOutcome: 'UNDER_VERIFICATION' } }),
     ]);
 
     return NextResponse.json({
@@ -48,6 +54,9 @@ export async function GET(req: NextRequest) {
         totalInquiries,
         totalConversations,
         totalChatMessages,
+        totalConnections,
+        verifiedDeals,
+        underVerificationDeals,
       },
     });
   } catch (error: any) {
