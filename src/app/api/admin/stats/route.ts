@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
       totalUsers,
       totalOwners,
       totalInquiries,
+      totalConversations,
+      totalChatMessages,
     ] = await Promise.all([
       prisma.property.count(),
       prisma.property.count({ where: { status: 'ACTIVE' } }),
@@ -29,6 +31,8 @@ export async function GET(req: NextRequest) {
       prisma.user.count(),
       prisma.user.count({ where: { role: 'OWNER' } }),
       prisma.inquiry.count(),
+      prisma.conversation.count(),
+      prisma.chatMessage.count(),
     ]);
 
     return NextResponse.json({
@@ -42,6 +46,8 @@ export async function GET(req: NextRequest) {
         totalUsers,
         totalOwners,
         totalInquiries,
+        totalConversations,
+        totalChatMessages,
       },
     });
   } catch (error: any) {

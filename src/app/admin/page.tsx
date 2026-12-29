@@ -9,6 +9,9 @@ import {
   Building,
   Users,
   MessageSquare,
+  MessageCircle,
+  Check,
+  CheckCheck,
   CheckCircle2,
   XCircle,
   Sparkles,
@@ -47,12 +50,19 @@ export default function AdminPortalPage() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'STATS' | 'PROPERTIES' | 'USERS' | 'INQUIRIES'>('PROPERTIES');
+  const [activeTab, setActiveTab] = useState<'STATS' | 'PROPERTIES' | 'USERS' | 'CHATS' | 'INQUIRIES'>('PROPERTIES');
   const [stats, setStats] = useState<any>(null);
   const [properties, setProperties] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
   const [inquiriesList, setInquiriesList] = useState<any[]>([]);
   const [loadingData, setLoadingData] = useState(false);
+
+  // Admin Chat Communications Monitoring state
+  const [chatsList, setChatsList] = useState<any[]>([]);
+  const [chatSearch, setChatSearch] = useState('');
+  const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const [selectedChatDetail, setSelectedChatDetail] = useState<any | null>(null);
+  const [loadingChatDetail, setLoadingChatDetail] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -146,10 +156,53 @@ export default function AdminPortalPage() {
         const inqData = await inqRes.json();
         if (inqData.success) setInquiriesList(inqData.inquiries || []);
       }
+
+      if (activeTab === 'CHATS') {
+        await fetchAdminChats(chatSearch);
+      }
     } catch (err) {
       console.error(err);
     } finally {
       setLoadingData(false);
+    }
+  };
+
+  const fetchAdminChats = async (searchText: string = '') => {
+    try {
+      const res = await fetch(
+        `/api/admin/chats?search=${encodeURIComponent(searchText.trim())}`
+      );
+      const data = await res.json();
+      if (data.success) {
+        const list = data.conversations || [];
+        setChatsList(list);
+        if (list.length > 0 && !selectedChatId) {
+          setSelectedChatId(list[0].id);
+          await fetchAdminChatDetail(list[0].id);
+        } else if (selectedChatId && list.some((c: any) => c.id === selectedChatId)) {
+          await fetchAdminChatDetail(selectedChatId);
+        } else if (list.length === 0) {
+          setSelectedChatId(null);
+          setSelectedChatDetail(null);
+        }
+      }
+    } catch (err) {
+      console.error('Error loading admin chats:', err);
+    }
+  };
+
+  const fetchAdminChatDetail = async (conversationId: string) => {
+    setLoadingChatDetail(true);
+    try {
+      const res = await fetch(`/api/admin/chats/${conversationId}`);
+      const data = await res.json();
+      if (data.success) {
+        setSelectedChatDetail(data.conversation);
+      }
+    } catch (err) {
+      console.error('Error loading chat detail:', err);
+    } finally {
+      setLoadingChatDetail(false);
     }
   };
 
@@ -660,6 +713,11 @@ export default function AdminPortalPage() {
               pendingVerificationCount > 0 ? ` (${pendingVerificationCount} Pending)` : ''
             }`,
             icon: Users,
+          },
+          {
+            id: 'CHATS',
+            label: `Chat Monitor${chatsList.length > 0 ? ` (${chatsList.length})` : stats?.totalConversations ? ` (${stats.totalConversations})` : ''}`,
+            icon: MessageCircle,
           },
           { id: 'INQUIRIES', label: 'Inquiries & Leads', icon: MessageSquare },
           { id: 'STATS', label: 'Platform Stats', icon: TrendingUp },
@@ -1172,9 +1230,286 @@ export default function AdminPortalPage() {
         </div>
       )}
 
+      {/* ================= TAB: BUYER <-> SELLER CHAT COMMUNICATIONS ================= */}
+      {activeTab === 'CHATS' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3.5 top-3 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                value={chatSearch}
+                onChange={(e) => setChatSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && fetchAdminChats(chatSearch)}
+                placeholder="Search buyer, seller, property or message..."
+                className="w-full pl-10 pr-4 py-2.5 bg-white rounded-xl border border-gray-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fetchAdminChats(chatSearch)}
+                className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Search</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatSearch('');
+                  fetchAdminChats('');
+                }}
+                className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl border border-gray-200 shadow-xs overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[72vh] min-h-[520px]">
+            {/* Left Pane: Conversations List */}
+            <div className="lg:col-span-5 xl:col-span-4 border-b lg:border-b-0 lg:border-r border-gray-100 flex flex-col overflow-hidden">
+              <div className="px-4 py-3 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between shrink-0">
+                <div className="text-xs font-black text-gray-900 flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4 text-blue-600" />
+                  <span>Buyer ↔ Seller Chats</span>
+                </div>
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                  {chatsList.length} Threads
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
+                {loadingData ? (
+                  <div className="py-16 text-center text-gray-400 text-xs">
+                    <Loader2 className="w-6 h-6 animate-spin text-blue-600 mx-auto mb-2" />
+                    Loading conversations...
+                  </div>
+                ) : chatsList.length === 0 ? (
+                  <div className="py-16 px-6 text-center text-gray-400 text-xs">
+                    <MessageCircle className="w-9 h-9 mx-auto mb-2 text-gray-300" />
+                    <p className="font-bold text-gray-700">No chat conversations found</p>
+                    <p className="text-[11px] mt-1">
+                      When buyers and sellers message each other, threads appear here automatically.
+                    </p>
+                  </div>
+                ) : (
+                  chatsList.map((c) => {
+                    const isSelected = selectedChatId === c.id;
+                    const buyerLabel = c.buyer?.name || c.buyer?.email?.split('@')[0] || 'Buyer';
+                    const sellerLabel = c.owner?.name || c.owner?.email?.split('@')[0] || 'Seller';
+
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedChatId(c.id);
+                          fetchAdminChatDetail(c.id);
+                        }}
+                        className={`w-full p-3.5 text-left transition-colors cursor-pointer flex items-start gap-3 ${
+                          isSelected ? 'bg-blue-50/80 border-l-4 border-l-blue-600' : 'hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="w-11 h-11 rounded-xl bg-gray-100 overflow-hidden shrink-0 border border-gray-200 flex items-center justify-center">
+                          {c.property?.thumbnail ? (
+                            <img
+                              src={getOptimizedImageUrl(c.property.thumbnail, 160)}
+                              alt=""
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Building className="w-5 h-5 text-gray-400" />
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-gray-900 truncate">
+                              {buyerLabel} <span className="text-gray-400 font-semibold">↔</span> {sellerLabel}
+                            </span>
+                            <span className="text-[10px] text-gray-400 shrink-0">
+                              {new Date(c.lastMessageAt).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                              })}
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] font-bold text-blue-600 truncate">
+                            {c.property?.title} • {c.property?.priceDisplay}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <p className="text-[11px] text-gray-500 truncate">
+                              {c.lastMessage || 'No messages yet'}
+                            </p>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px] font-bold">
+                                {c.totalMessages} msg
+                              </span>
+                              {c.unreadMessages > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-black">
+                                  {c.unreadMessages} unread
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Right Pane: Read-Only Message Thread */}
+            <div className="lg:col-span-7 xl:col-span-8 flex flex-col bg-gray-50/40 overflow-hidden">
+              {loadingChatDetail ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-gray-400 text-xs">
+                  <Loader2 className="w-7 h-7 animate-spin text-blue-600 mb-2" />
+                  Loading messages...
+                </div>
+              ) : selectedChatDetail ? (
+                <>
+                  {/* Thread Header */}
+                  <div className="p-4 bg-white border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-black text-[10px]">
+                          BUYER: {selectedChatDetail.buyer?.name || selectedChatDetail.buyer?.email?.split('@')[0]}
+                        </span>
+                        <span className="text-gray-400 font-bold">↔</span>
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[10px]">
+                          SELLER: {selectedChatDetail.owner?.name || selectedChatDetail.owner?.email?.split('@')[0]}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-500">
+                        <span>
+                          Buyer: <strong className="text-gray-700">{selectedChatDetail.buyer?.email}</strong>
+                          {selectedChatDetail.buyer?.phone ? ` (${selectedChatDetail.buyer.phone})` : ''}
+                        </span>
+                        <span>
+                          Seller: <strong className="text-gray-700">{selectedChatDetail.owner?.email}</strong>
+                          {selectedChatDetail.owner?.phone ? ` (${selectedChatDetail.owner.phone})` : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Link
+                        href={`/properties/${selectedChatDetail.property?.id}`}
+                        target="_blank"
+                        className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-xs font-bold text-gray-800 flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
+                        <span>View Property</span>
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Property Strip */}
+                  <div className="px-4 py-2 bg-blue-50/70 border-b border-blue-100 text-[11px] text-blue-900 flex items-center justify-between gap-2 shrink-0">
+                    <span className="truncate font-semibold">
+                      Property: <strong>{selectedChatDetail.property?.title}</strong> •{' '}
+                      {selectedChatDetail.property?.locality}, {selectedChatDetail.property?.city}
+                    </span>
+                    <span className="font-black text-blue-700 shrink-0">
+                      {selectedChatDetail.property?.priceDisplay}
+                    </span>
+                  </div>
+
+                  {/* Messages Scrollable Area */}
+                  <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                    {!selectedChatDetail.messages || selectedChatDetail.messages.length === 0 ? (
+                      <div className="py-16 text-center text-xs text-gray-400">
+                        No messages exchanged in this conversation yet.
+                      </div>
+                    ) : (
+                      selectedChatDetail.messages.map((m: any) => {
+                        const isSeller = m.senderRole === 'SELLER';
+                        return (
+                          <div
+                            key={m.id}
+                            className={`flex flex-col ${isSeller ? 'items-end' : 'items-start'}`}
+                          >
+                            <div className="flex items-center gap-1.5 mb-1 px-1">
+                              <span
+                                className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                                  isSeller
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : 'bg-blue-100 text-blue-700'
+                                }`}
+                              >
+                                {isSeller ? 'Seller' : 'Buyer'}
+                              </span>
+                              <span className="text-[11px] font-bold text-gray-700">
+                                {m.senderName}
+                              </span>
+                            </div>
+
+                            <div
+                              className={`max-w-[85%] sm:max-w-lg px-4 py-2.5 rounded-2xl text-xs leading-relaxed shadow-xs border ${
+                                isSeller
+                                  ? 'bg-emerald-50 border-emerald-200 text-gray-900 rounded-br-xs'
+                                  : 'bg-white border-gray-200 text-gray-900 rounded-bl-xs'
+                              }`}
+                            >
+                              <p className="break-words whitespace-pre-wrap">{m.text}</p>
+                              <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-gray-400">
+                                <span>
+                                  {new Date(m.createdAt).toLocaleString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                                {m.isRead ? (
+                                  <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5 text-gray-400" />
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Read-Only Audit Footer */}
+                  <div className="px-4 py-2.5 bg-white border-t border-gray-200 flex items-center gap-2 text-[11px] text-gray-500 shrink-0">
+                    <Lock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                    <span>
+                      Read-only Admin Monitor — viewing this thread does not mark messages as read for the buyer or seller.
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-gray-400">
+                  <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+                    <MessageCircle className="w-7 h-7" />
+                  </div>
+                  <h3 className="text-sm font-black text-gray-800 mb-1">
+                    Select a conversation to inspect
+                  </h3>
+                  <p className="text-xs text-gray-500 max-w-xs">
+                    Click any buyer–seller thread on the left to view complete chat history and property details.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ================= TAB 4: STATS ================= */}
       {activeTab === 'STATS' && stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           <div className="p-6 bg-white rounded-3xl border border-gray-100 shadow-xs">
             <Building className="w-8 h-8 text-blue-600 mb-2" />
             <div className="text-2xl font-black text-gray-900">{stats.totalProperties}</div>
@@ -1197,6 +1532,14 @@ export default function AdminPortalPage() {
             <MessageSquare className="w-8 h-8 text-indigo-600 mb-2" />
             <div className="text-2xl font-black text-gray-900">{stats.totalInquiries}</div>
             <div className="text-xs text-gray-500">Total Inquiries & Leads</div>
+          </div>
+
+          <div className="p-6 bg-white rounded-3xl border border-gray-100 shadow-xs">
+            <MessageCircle className="w-8 h-8 text-emerald-600 mb-2" />
+            <div className="text-2xl font-black text-gray-900">{stats.totalConversations ?? 0}</div>
+            <div className="text-xs text-gray-500">
+              Buyer–Seller Chats ({stats.totalChatMessages ?? 0} msgs)
+            </div>
           </div>
         </div>
       )}
