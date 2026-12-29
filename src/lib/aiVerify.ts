@@ -116,10 +116,10 @@ async function runGeminiVisionAnalysis(
 
     if (parts.length === 0) return null;
 
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    )}:generateContent`;
 
     const prompt = [
       'You are a strict real-estate property verification AI for an Indian property marketplace (Bhumie).',
@@ -154,7 +154,10 @@ async function runGeminiVisionAnalysis(
     const timer = setTimeout(() => controller.abort(), 14000);
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
