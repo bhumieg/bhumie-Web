@@ -54,9 +54,11 @@ export default function PostPropertyPage() {
   });
 
   // Live AI Verification preview result
+  const MIN_PHOTOS = 3;
   const [runningAiVerify, setRunningAiVerify] = useState(false);
   const [aiResult, setAiResult] = useState<any>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -139,8 +141,25 @@ export default function PostPropertyPage() {
     'Gas Pipeline',
   ];
 
+  const AI_SENSITIVE_FIELDS = new Set([
+    'title',
+    'description',
+    'propertyType',
+    'listingCategory',
+    'purpose',
+    'locality',
+    'city',
+    'latitude',
+    'longitude',
+    'monthlyRent',
+  ]);
+
   const handleInputChange = (field: string, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    setStepError(null);
+    if (AI_SENSITIVE_FIELDS.has(field)) {
+      setAiResult(null);
+    }
   };
 
   const toggleAmenity = (amenity: string) => {
@@ -205,6 +224,7 @@ export default function PostPropertyPage() {
           }
           // Reset prior AI result since photos changed
           setAiResult(null);
+          setStepError(null);
         } else {
           throw new Error(result.message || `Failed to upload ${file.name}`);
         }
@@ -225,6 +245,8 @@ export default function PostPropertyPage() {
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
+    setAiResult(null);
+    setStepError(null);
     // Best-effort cleanup for unsaved uploaded photo (server checks DB refs before deleting)
     if (targetUrl && targetUrl.includes('res.cloudinary.com')) {
       fetch('/api/upload/delete', {
@@ -276,17 +298,109 @@ export default function PostPropertyPage() {
     );
   };
 
+  const hasBlockingAiChecks = (result: any): boolean => {
+    if (!result) return true;
+    if (result.status === 'REJECTED') return true;
+    const checks = Array.isArray(result.checks) ? result.checks : [];
+    if (result.status === 'VERIFIED') {
+      return checks.some((c: any) => c.status === 'FAIL');
+    }
+    // Allow GPS_DOC only if all other checks (photos, quality, listing data, vision) passed cleanly
+    if (result.status === 'NEEDS_REVIEW' && liveVerification.method === 'GPS_DOC') {
+      const otherIssues = checks.some(
+        (c: any) => c.id !== 'live_verification' && c.status !== 'PASS'
+      );
+      return otherIssues || formData.images.length < MIN_PHOTOS;
+    }
+    return true;
+  };
+
+  const canProceedStep6 =
+    !runningAiVerify && Boolean(aiResult) && !hasBlockingAiChecks(aiResult);
+
+  const aiFixSteps: Array<{
+    id: string;
+    label: string;
+    detail: string;
+    targetStep?: number;
+    targetLabel?: string;
+  }> = Array.isArray(aiResult?.checks)
+    ? aiResult.checks
+        .filter((chk: any) => {
+          if (chk.status === 'PASS') return false;
+          if (
+            chk.id === 'live_verification' &&
+            liveVerification.method === 'GPS_DOC' &&
+            chk.status === 'WARN' &&
+            !hasBlockingAiChecks(aiResult)
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .map((chk: any) => {
+          if (chk.id === 'photo_count' || chk.id === 'image_quality' || chk.id === 'cloudinary_cdn') {
+            return { ...chk, targetStep: 2, targetLabel: 'Fix Photos' };
+          }
+          if (chk.id === 'listing_data') {
+            return { ...chk, targetStep: 1, targetLabel: 'Edit Details' };
+          }
+          if (chk.id === 'gemini_vision') {
+            return { ...chk, targetStep: 2, targetLabel: 'Update Photos' };
+          }
+          if (chk.id === 'live_verification') {
+            const isDistanceWarn = /km away|did not match|pin/i.test(String(chk.detail || ''));
+            return {
+              ...chk,
+              targetStep: isDistanceWarn ? 3 : undefined,
+              targetLabel: isDistanceWarn ? 'Adjust Map Pin' : undefined,
+            };
+          }
+          return chk;
+        })
+    : [];
+
   const nextStep = () => {
+    setStepError(null);
     if (currentStep === 1 && !formData.title.trim()) {
       const autoTitle = `${formData.bhk} ${formData.propertyType} for ${
         formData.purpose === 'RENT' ? 'Rent' : 'Sale'
       } in ${formData.locality}`;
       handleInputChange('title', autoTitle);
     }
+    if (currentStep === 2) {
+      if (uploadingImages) {
+        setStepError('Please wait for photo uploads to finish before continuing.');
+        return;
+      }
+      if (formData.images.length < MIN_PHOTOS) {
+        setStepError(
+          `Please upload at least ${MIN_PHOTOS} property photos to continue (${formData.images.length}/${MIN_PHOTOS} uploaded).`
+        );
+        return;
+      }
+    }
+    if (currentStep === 6) {
+      if (runningAiVerify) {
+        setStepError('Please wait for AI Verification to finish.');
+        return;
+      }
+      if (!aiResult) {
+        setStepError('Please run AI Verification Check before proceeding to review.');
+        return;
+      }
+      if (hasBlockingAiChecks(aiResult)) {
+        setStepError(
+          'Please complete the changes suggested by AI Check and click "Re-run AI Check" before continuing.'
+        );
+        return;
+      }
+    }
     setCurrentStep((prev) => Math.min(totalSteps, prev + 1));
   };
 
   const prevStep = () => {
+    setStepError(null);
     setCurrentStep((prev) => Math.max(1, prev - 1));
   };
 
@@ -298,6 +412,7 @@ export default function PostPropertyPage() {
 
     setRunningAiVerify(true);
     setAiError(null);
+    setStepError(null);
     try {
       const imageMetrics = formData.images
         .map((url) => imageMetricsMap[url])
@@ -328,6 +443,16 @@ export default function PostPropertyPage() {
   const handleSubmit = async () => {
     if (!user) {
       openAuthModal();
+      return;
+    }
+    if (formData.images.length < MIN_PHOTOS) {
+      setStepError(`Minimum ${MIN_PHOTOS} property photos are required.`);
+      setCurrentStep(2);
+      return;
+    }
+    if (!aiResult || hasBlockingAiChecks(aiResult)) {
+      setStepError('Please complete AI Verification and apply required changes before publishing.');
+      setCurrentStep(6);
       return;
     }
 
@@ -552,9 +677,41 @@ export default function PostPropertyPage() {
             <div>
               <h2 className="text-xl font-black text-gray-900 mb-1">Add Photos & Media</h2>
               <p className="text-xs text-gray-500">
+                Upload at least <strong>{MIN_PHOTOS} clear property photos</strong> (minimum required to continue).
                 Uploaded images are automatically compressed, optimized and served via high-speed CDN.
                 You can reorder, set primary cover, or remove images before publishing.
               </p>
+            </div>
+
+            {/* Minimum 3 Photos Progress Banner */}
+            <div
+              className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs font-bold ${
+                formData.images.length >= MIN_PHOTOS
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {formData.images.length >= MIN_PHOTOS ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                )}
+                <span>
+                  {formData.images.length >= MIN_PHOTOS
+                    ? `${formData.images.length} photos uploaded — minimum requirement met!`
+                    : `Minimum ${MIN_PHOTOS} photos required to go to the next step (${formData.images.length}/${MIN_PHOTOS} uploaded).`}
+                </span>
+              </div>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                  formData.images.length >= MIN_PHOTOS
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-amber-200 text-amber-900'
+                }`}
+              >
+                {formData.images.length}/{MIN_PHOTOS}
+              </span>
             </div>
 
             {/* Cloudinary File Upload Dropzone */}
@@ -1128,7 +1285,7 @@ export default function PostPropertyPage() {
                   {aiResult.suggestions?.length > 0 && (
                     <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100">
                       <div className="text-[11px] font-black text-blue-900 uppercase mb-1">
-                        Tips to improve your score
+                        Suggested changes from AI check
                       </div>
                       <ul className="list-disc list-inside text-[11px] text-blue-800 space-y-0.5">
                         {aiResult.suggestions.map((s: string, i: number) => (
@@ -1137,6 +1294,61 @@ export default function PostPropertyPage() {
                       </ul>
                     </div>
                   )}
+
+                  {/* Step 6 Progression Gate Feedback */}
+                  {canProceedStep6 ? (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        {liveVerification.method === 'GPS_DOC' && aiResult.status === 'NEEDS_REVIEW'
+                          ? 'All required checks passed & proof document attached for review. Click Continue to proceed!'
+                          : 'AI Verification Passed! Click Continue to review and publish your listing.'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+                      <div className="flex items-start gap-2 text-xs font-black text-amber-900">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <span>
+                          Complete the required changes below and click &ldquo;Re-run AI Check&rdquo; to unlock the next step.
+                        </span>
+                      </div>
+                      {aiFixSteps.length > 0 && (
+                        <div className="space-y-1.5">
+                          {aiFixSteps.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg p-2 border border-amber-200 text-[11px]"
+                            >
+                              <div className="text-gray-800 min-w-0 flex-1">
+                                <strong className="text-red-700">{item.label}:</strong>{' '}
+                                <span>{item.detail}</span>
+                              </div>
+                              {item.targetStep && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setStepError(null);
+                                    setCurrentStep(item.targetStep!);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] shrink-0 cursor-pointer"
+                                >
+                                  {item.targetLabel} →
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!aiResult && !runningAiVerify && (
+                <div className="p-3 rounded-xl bg-white/80 border border-blue-200 text-xs text-blue-900 font-semibold flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>Run AI Verification above and complete any suggested changes to unlock Continue.</span>
                 </div>
               )}
             </div>
@@ -1235,6 +1447,13 @@ export default function PostPropertyPage() {
           </div>
         )}
 
+        {stepError && (
+          <div className="mt-6 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{stepError}</span>
+          </div>
+        )}
+
         {/* Wizard Navigation Buttons */}
         <div className="flex items-center justify-between pt-8 mt-8 border-t border-gray-100">
           {currentStep > 1 ? (
@@ -1254,9 +1473,32 @@ export default function PostPropertyPage() {
             <button
               type="button"
               onClick={nextStep}
-              className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition-all cursor-pointer"
+              disabled={
+                (currentStep === 2 && (uploadingImages || formData.images.length < MIN_PHOTOS)) ||
+                (currentStep === 6 && !canProceedStep6)
+              }
+              className={`px-6 py-3 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                (currentStep === 2 && (uploadingImages || formData.images.length < MIN_PHOTOS)) ||
+                (currentStep === 6 && !canProceedStep6)
+                  ? 'bg-gray-300 text-gray-700 cursor-not-allowed shadow-none'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 cursor-pointer'
+              }`}
             >
-              <span>Continue</span>
+              <span>
+                {currentStep === 2 && uploadingImages
+                  ? 'Uploading Photos...'
+                  : currentStep === 2 && formData.images.length < MIN_PHOTOS
+                  ? `Upload ${MIN_PHOTOS - formData.images.length} More Photo${
+                      MIN_PHOTOS - formData.images.length > 1 ? 's' : ''
+                    }`
+                  : currentStep === 6 && runningAiVerify
+                  ? 'AI Check Running...'
+                  : currentStep === 6 && !aiResult
+                  ? 'Run AI Check First'
+                  : currentStep === 6 && !canProceedStep6
+                  ? 'Fix Changes & Re-run AI'
+                  : 'Continue'}
+              </span>
               <ChevronRight className="w-4 h-4" />
             </button>
           ) : (

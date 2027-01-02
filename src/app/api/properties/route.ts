@@ -283,6 +283,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!Array.isArray(images) || images.filter((u: any) => typeof u === 'string' && u.trim()).length < 3) {
+      return NextResponse.json(
+        { success: false, message: 'Please upload at least 3 property photos to publish your listing.' },
+        { status: 400 }
+      );
+    }
+
     const finalPriceValue = priceValue
       ? parseFloat(priceValue)
       : monthlyRent

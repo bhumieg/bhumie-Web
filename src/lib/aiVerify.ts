@@ -251,9 +251,9 @@ export async function verifyPropertyWithAi(
       id: 'photo_count',
       label: 'Property Photos',
       status: 'WARN',
-      detail: `${images.length} photo(s) uploaded. 3+ photos boost trust and reach.`,
+      detail: `${images.length} photo(s) uploaded. Minimum 3 clear photos are required to continue.`,
     });
-    suggestions.push('Add 1–2 more angles (rooms, kitchen/desk area, exterior/road) for higher score.');
+    suggestions.push(`Add ${Math.max(1, 3 - images.length)} more photo(s) (rooms, kitchen/desk area, exterior/road).`);
   }
 
   // 2. Cloudinary Optimization Check (max 10 pts)
@@ -543,9 +543,13 @@ export async function verifyPropertyWithAi(
         }`
       : `Pending review (${score}/100) — ${
           liveMismatch
-            ? 'Live GPS did not match map pin.'
+            ? 'Live GPS did not match map pin — adjust your pin or re-shoot on-site.'
+            : images.length < 3
+            ? `Upload at least 3 clear photos (${images.length}/3 uploaded) and re-run AI Check.`
             : live.method === 'GPS_DOC'
             ? 'Document submitted for Admin review.'
+            : live.method === 'LIVE_VIDEO' || live.method === 'LIVE_PHOTO'
+            ? 'Fix the highlighted items below and re-run AI Check to improve your score and continue.'
             : 'Add a live on-site video/photo shoot to unlock instant verification.'
         }`;
 
