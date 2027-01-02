@@ -11,64 +11,75 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         success: true,
         unreadCount: 0,
+        chatUnreadCount: 0,
+        notifUnreadCount: 0,
+        notifications: [],
         recentUnread: [],
       });
     }
 
-    // Find all conversations where the user is buyer or owner
-    const conversations = await prisma.conversation.findMany({
-      where: {
-        OR: [{ buyerId: user.id }, { ownerId: user.id }],
-        messages: {
-          some: {
-            isRead: false,
-            senderId: { not: user.id },
+    // Fetch unread chats + persistent app notifications (booking requests, booking confirmed, etc.) in parallel
+    const [conversations, totalUnreadMessages, notifUnreadCount, notifications] = await Promise.all([
+      prisma.conversation.findMany({
+        where: {
+          OR: [{ buyerId: user.id }, { ownerId: user.id }],
+          messages: {
+            some: {
+              isRead: false,
+              senderId: { not: user.id },
+            },
           },
         },
-      },
-      include: {
-        property: {
-          select: {
-            id: true,
-            title: true,
-            images: true,
-            locality: true,
-            city: true,
+        include: {
+          property: {
+            select: {
+              id: true,
+              title: true,
+              images: true,
+              locality: true,
+              city: true,
+            },
           },
-        },
-        buyer: {
-          select: { id: true, name: true, email: true, avatar: true },
-        },
-        owner: {
-          select: { id: true, name: true, email: true, avatar: true },
-        },
-        _count: {
-          select: {
-            messages: {
-              where: {
-                isRead: false,
-                senderId: { not: user.id },
+          buyer: {
+            select: { id: true, name: true, email: true, avatar: true },
+          },
+          owner: {
+            select: { id: true, name: true, email: true, avatar: true },
+          },
+          _count: {
+            select: {
+              messages: {
+                where: {
+                  isRead: false,
+                  senderId: { not: user.id },
+                },
               },
             },
           },
         },
-      },
-      orderBy: {
-        lastMessageAt: 'desc',
-      },
-      take: 6,
-    });
-
-    // Total unread count across all conversations
-    const totalUnreadMessages = await prisma.chatMessage.count({
-      where: {
-        senderId: { not: user.id },
-        isRead: false,
-        conversation: {
-          OR: [{ buyerId: user.id }, { ownerId: user.id }],
+        orderBy: {
+          lastMessageAt: 'desc',
         },
-      },
-    });
+        take: 6,
+      }),
+      prisma.chatMessage.count({
+        where: {
+          senderId: { not: user.id },
+          isRead: false,
+          conversation: {
+            OR: [{ buyerId: user.id }, { ownerId: user.id }],
+          },
+        },
+      }),
+      prisma.notification.count({
+        where: { userId: user.id, isRead: false },
+      }),
+      prisma.notification.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+      }),
+    ]);
 
     const recentUnread = conversations.map((c) => {
       const isOwner = c.ownerId === user.id;
@@ -88,8 +99,11 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      unreadCount: totalUnreadMessages,
+      unreadCount: totalUnreadMessages + notifUnreadCount,
+      chatUnreadCount: totalUnreadMessages,
+      notifUnreadCount,
       unreadConversationsCount: conversations.length,
+      notifications,
       recentUnread,
     });
   } catch (error: any) {

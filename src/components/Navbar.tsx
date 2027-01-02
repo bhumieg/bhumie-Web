@@ -19,6 +19,7 @@ import {
   BellRing,
   BellOff,
   Check,
+  CheckCircle2,
   ChevronRight,
   Camera,
   Handshake,
@@ -39,12 +40,16 @@ export default function Navbar() {
   // Notification states
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
+  const [notifUnreadCount, setNotifUnreadCount] = useState(0);
+  const [notificationsList, setNotificationsList] = useState<any[]>([]);
   const [unreadList, setUnreadList] = useState<any[]>([]);
   const [notifPermission, setNotifPermission] = useState<string>('default');
 
   const notifRef = useRef<HTMLDivElement>(null);
   const mobileNotifRef = useRef<HTMLDivElement>(null);
   const lastUnreadCountRef = useRef<number | null>(null);
+  const lastNotifUnreadCountRef = useRef<number | null>(null);
 
   // Check notification permission on mount
   useEffect(() => {
@@ -58,31 +63,62 @@ export default function Navbar() {
     return null;
   }
 
-  // Poll for unread chats (skip if currently on /chat)
+  // Poll for unread chats & booking/deal notifications
   useEffect(() => {
     if (!user) {
       setUnreadCount(0);
+      setChatUnreadCount(0);
+      setNotifUnreadCount(0);
+      setNotificationsList([]);
       setUnreadList([]);
       lastUnreadCountRef.current = null;
+      lastNotifUnreadCountRef.current = null;
       return;
     }
 
     const fetchUnread = async () => {
-      // If user is already on /chat, skip polling to reduce database load
-      if (pathname?.startsWith('/chat')) {
-        return;
-      }
-
       try {
         const res = await fetch('/api/chat/unread-count');
         if (res.ok) {
           const data = await res.json();
           if (data.success) {
-            const count = data.unreadCount || 0;
+            const totalCount = data.unreadCount || 0;
+            const chatCount =
+              typeof data.chatUnreadCount === 'number' ? data.chatUnreadCount : totalCount;
+            const appNotifUnread = data.notifUnreadCount || 0;
+            const appNotifs = Array.isArray(data.notifications) ? data.notifications : [];
             const recent = data.recentUnread || [];
 
-            // Detect new incoming message: fire system notification and sound chime!
-            if (lastUnreadCountRef.current !== null && count > lastUnreadCountRef.current && recent.length > 0) {
+            // Detect new booking/deal notification: fire system notification and sound chime!
+            if (
+              lastNotifUnreadCountRef.current !== null &&
+              appNotifUnread > lastNotifUnreadCountRef.current &&
+              appNotifs.length > 0
+            ) {
+              const latestNotif = appNotifs.find((n: any) => !n.isRead) || appNotifs[0];
+              if (latestNotif) {
+                notificationManager.sendNotification({
+                  title: `Bhumie: ${latestNotif.title}`,
+                  body: latestNotif.message,
+                  icon: '/favicon.ico',
+                  tag: `notif-${latestNotif.id}`,
+                  onClick: () => {
+                    fetch('/api/notifications', {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ id: latestNotif.id }),
+                    }).catch(() => {});
+                    if (latestNotif.link) router.push(latestNotif.link);
+                  },
+                });
+              }
+            } else if (
+              !pathname?.startsWith('/chat') &&
+              lastUnreadCountRef.current !== null &&
+              chatCount > lastUnreadCountRef.current &&
+              recent.length > 0
+            ) {
+              // Detect new incoming chat message (skip toast while already viewing /chat)
               const latest = recent[0];
               notificationManager.sendNotification({
                 title: `Bhumie: New message from ${latest.otherUserName || 'User'}`,
@@ -93,8 +129,12 @@ export default function Navbar() {
               });
             }
 
-            lastUnreadCountRef.current = count;
-            setUnreadCount(count);
+            lastUnreadCountRef.current = chatCount;
+            lastNotifUnreadCountRef.current = appNotifUnread;
+            setUnreadCount(totalCount);
+            setChatUnreadCount(chatCount);
+            setNotifUnreadCount(appNotifUnread);
+            setNotificationsList(appNotifs);
             setUnreadList(recent);
           }
         }
@@ -141,6 +181,41 @@ export default function Navbar() {
     setNotificationsOpen(false);
     setMobileMenuOpen(false);
     router.push(`/chat?id=${conversationId}`);
+  };
+
+  const handleOpenNotification = (item: any) => {
+    setNotificationsOpen(false);
+    setMobileMenuOpen(false);
+    if (!item.isRead) {
+      setNotificationsList((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n))
+      );
+      setNotifUnreadCount((prev) => Math.max(0, prev - 1));
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      if (lastNotifUnreadCountRef.current !== null) {
+        lastNotifUnreadCountRef.current = Math.max(0, lastNotifUnreadCountRef.current - 1);
+      }
+      fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id }),
+      }).catch(() => {});
+    }
+    if (item.link) {
+      router.push(item.link);
+    }
+  };
+
+  const handleMarkAllRead = () => {
+    setNotificationsList((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setNotifUnreadCount(0);
+    setUnreadCount(chatUnreadCount);
+    lastNotifUnreadCountRef.current = 0;
+    fetch('/api/notifications', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ markAll: true }),
+    }).catch(() => {});
   };
 
   return (
@@ -230,9 +305,9 @@ export default function Navbar() {
             >
               <MessageCircle className="w-4 h-4 text-blue-600" />
               <span>Messages</span>
-              {unreadCount > 0 && (
+              {chatUnreadCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black leading-none animate-pulse">
-                  {unreadCount > 99 ? '99+' : unreadCount}
+                  {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
                 </span>
               )}
             </Link>
@@ -275,18 +350,29 @@ export default function Navbar() {
                         <Bell className="w-4 h-4" />
                       </div>
                       <h4 className="font-black text-gray-900 text-xs sm:text-sm">
-                        Chat Notifications
+                        Notifications
                       </h4>
                     </div>
-                    {unreadCount > 0 ? (
-                      <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black">
-                        {unreadCount} Unread
-                      </span>
-                    ) : (
-                      <span className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-                        <Check className="w-3.5 h-3.5" /> All Caught Up
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {notifUnreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleMarkAllRead}
+                          className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                      {unreadCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black">
+                          {unreadCount} Unread
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" /> All Caught Up
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Enable System Push / Alerts Button */}
@@ -309,70 +395,150 @@ export default function Navbar() {
                     </div>
                   )}
 
-                  <div className="max-h-72 overflow-y-auto divide-y divide-gray-100">
-                    {unreadList.length > 0 ? (
-                      unreadList.map((item) => (
-                        <div
-                          key={item.id}
-                          onClick={() => handleOpenConversation(item.id)}
-                          className="p-3.5 hover:bg-blue-50/60 transition-colors cursor-pointer flex items-start gap-3"
-                        >
-                          <div className="relative shrink-0">
-                            {item.propertyImage ? (
-                              <img
-                                src={item.propertyImage}
-                                alt=""
-                                className="w-10 h-10 rounded-xl object-cover border border-gray-200"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 font-bold flex items-center justify-center text-sm">
-                                {item.otherUserName ? item.otherUserName[0] : 'U'}
-                              </div>
-                            )}
-                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center">
-                              {item.unreadCount}
-                            </span>
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-1">
-                              <p className="text-xs font-black text-gray-900 truncate">
-                                {item.otherUserName}
-                              </p>
-                              <span className="text-[10px] text-gray-400 shrink-0">
-                                {new Date(item.lastMessageAt).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-gray-500 truncate font-medium">
-                              {item.propertyTitle}
-                            </p>
-                            <p className="text-xs text-blue-700 font-semibold truncate mt-0.5">
-                              "{item.lastMessage}"
-                            </p>
-                          </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                    {notificationsList.length > 0 && (
+                      <div>
+                        <div className="px-3.5 py-1.5 bg-gray-50/80 text-[10px] font-black uppercase tracking-wider text-gray-500">
+                          Booking &amp; Deal Updates
                         </div>
-                      ))
-                    ) : (
+                        <div className="divide-y divide-gray-100">
+                          {notificationsList.map((notif) => {
+                            const isBooked = notif.type === 'BOOKING_CONFIRMED' || notif.type === 'DEAL_VERIFIED';
+                            const isDeclined = notif.type === 'BOOKING_DECLINED' || notif.type === 'REQUEST_DECLINED';
+                            return (
+                              <div
+                                key={notif.id}
+                                onClick={() => handleOpenNotification(notif)}
+                                className={`p-3.5 cursor-pointer flex items-start gap-3 transition-colors ${
+                                  !notif.isRead
+                                    ? isBooked
+                                      ? 'bg-emerald-50/70 hover:bg-emerald-50'
+                                      : 'bg-blue-50/50 hover:bg-blue-50'
+                                    : 'hover:bg-gray-50'
+                                }`}
+                              >
+                                <div
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                                    isBooked
+                                      ? 'bg-emerald-600 text-white'
+                                      : isDeclined
+                                      ? 'bg-red-100 text-red-600'
+                                      : 'bg-blue-100 text-blue-700'
+                                  }`}
+                                >
+                                  {isBooked ? (
+                                    <CheckCircle2 className="w-4 h-4" />
+                                  ) : (
+                                    <Handshake className="w-4 h-4" />
+                                  )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-xs font-black text-gray-900 truncate flex items-center gap-1.5">
+                                      <span>{notif.title}</span>
+                                      {!notif.isRead && (
+                                        <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
+                                      )}
+                                    </p>
+                                    <span className="text-[10px] text-gray-400 shrink-0">
+                                      {new Date(notif.createdAt).toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-gray-600 leading-snug mt-0.5">
+                                    {notif.message}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {unreadList.length > 0 && (
+                      <div>
+                        <div className="px-3.5 py-1.5 bg-gray-50/80 text-[10px] font-black uppercase tracking-wider text-gray-500">
+                          Unread Chat Messages
+                        </div>
+                        <div className="divide-y divide-gray-100">
+                          {unreadList.map((item) => (
+                            <div
+                              key={item.id}
+                              onClick={() => handleOpenConversation(item.id)}
+                              className="p-3.5 hover:bg-blue-50/60 transition-colors cursor-pointer flex items-start gap-3"
+                            >
+                              <div className="relative shrink-0">
+                                {item.propertyImage ? (
+                                  <img
+                                    src={item.propertyImage}
+                                    alt=""
+                                    className="w-10 h-10 rounded-xl object-cover border border-gray-200"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 font-bold flex items-center justify-center text-sm">
+                                    {item.otherUserName ? item.otherUserName[0] : 'U'}
+                                  </div>
+                                )}
+                                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center">
+                                  {item.unreadCount}
+                                </span>
+                              </div>
+
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-1">
+                                  <p className="text-xs font-black text-gray-900 truncate">
+                                    {item.otherUserName}
+                                  </p>
+                                  <span className="text-[10px] text-gray-400 shrink-0">
+                                    {new Date(item.lastMessageAt).toLocaleTimeString([], {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-gray-500 truncate font-medium">
+                                  {item.propertyTitle}
+                                </p>
+                                <p className="text-xs text-blue-700 font-semibold truncate mt-0.5">
+                                  "{item.lastMessage}"
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {notificationsList.length === 0 && unreadList.length === 0 && (
                       <div className="p-8 text-center">
                         <BellOff className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-xs font-bold text-gray-800">No unread chat messages</p>
+                        <p className="text-xs font-bold text-gray-800">No new notifications</p>
                         <p className="text-[11px] text-gray-400 mt-0.5">
-                          When a buyer or property owner messages you, notifications will show here.
+                          Booking confirmations and unread chat messages will show here.
                         </p>
                       </div>
                     )}
                   </div>
 
-                  <Link
-                    href="/chat"
-                    onClick={() => setNotificationsOpen(false)}
-                    className="block p-3 bg-gray-50 hover:bg-blue-50 text-center text-xs font-bold text-blue-600 border-t border-gray-100 transition-colors"
-                  >
-                    Open Messages & All Chats →
-                  </Link>
+                  <div className="grid grid-cols-2 divide-x divide-gray-200 bg-gray-50 border-t border-gray-100">
+                    <Link
+                      href="/deals"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="p-3 hover:bg-emerald-50 text-center text-xs font-bold text-emerald-700 transition-colors"
+                    >
+                      Deals &amp; Bookings →
+                    </Link>
+                    <Link
+                      href="/chat"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="p-3 hover:bg-blue-50 text-center text-xs font-bold text-blue-600 transition-colors"
+                    >
+                      Messages →
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>
@@ -454,9 +620,9 @@ export default function Navbar() {
                         <MessageCircle className="w-4 h-4 text-blue-600" />
                         Messages & Chats
                       </span>
-                      {unreadCount > 0 && (
+                      {chatUnreadCount > 0 && (
                         <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-bold">
-                          {unreadCount}
+                          {chatUnreadCount}
                         </span>
                       )}
                     </Link>
@@ -563,15 +729,26 @@ export default function Navbar() {
                       <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
                         <Bell className="w-4 h-4" />
                       </div>
-                      <h4 className="font-black text-gray-900 text-xs">Chat Notifications</h4>
+                      <h4 className="font-black text-gray-900 text-xs">Notifications</h4>
                     </div>
-                    {unreadCount > 0 ? (
-                      <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black">
-                        {unreadCount} Unread
-                      </span>
-                    ) : (
-                      <span className="text-[11px] font-semibold text-emerald-600">All caught up</span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {notifUnreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleMarkAllRead}
+                          className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                      {unreadCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black">
+                          {unreadCount} Unread
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-emerald-600">All caught up</span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Enable System Push / Alerts Button */}
@@ -594,66 +771,146 @@ export default function Navbar() {
                     </div>
                   )}
 
-                  <div className="max-h-64 overflow-y-auto divide-y divide-gray-100">
-                    {unreadList.length > 0 ? (
-                      unreadList.map((item) => (
-                        <div
-                          key={item.id}
-                          onClick={() => handleOpenConversation(item.id)}
-                          className="p-3 hover:bg-blue-50/60 transition-colors cursor-pointer flex items-start gap-3"
-                        >
-                          <div className="relative shrink-0">
-                            {item.propertyImage ? (
-                              <img
-                                src={item.propertyImage}
-                                alt=""
-                                className="w-10 h-10 rounded-xl object-cover border border-gray-200"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 font-bold flex items-center justify-center text-xs">
-                                {item.otherUserName ? item.otherUserName[0] : 'U'}
-                              </div>
-                            )}
-                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center">
-                              {item.unreadCount}
-                            </span>
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-1">
-                              <p className="text-xs font-black text-gray-900 truncate">
-                                {item.otherUserName}
-                              </p>
-                              <span className="text-[10px] text-gray-400 shrink-0">
-                                {new Date(item.lastMessageAt).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-gray-500 truncate">{item.propertyTitle}</p>
-                            <p className="text-xs text-blue-700 font-semibold truncate mt-0.5">
-                              "{item.lastMessage}"
-                            </p>
-                          </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-gray-100">
+                    {notificationsList.length > 0 && (
+                      <div>
+                        <div className="px-3.5 py-1.5 bg-gray-50/80 text-[10px] font-black uppercase tracking-wider text-gray-500">
+                          Booking &amp; Deal Updates
                         </div>
-                      ))
-                    ) : (
+                        <div className="divide-y divide-gray-100">
+                          {notificationsList.map((notif) => {
+                            const isBooked = notif.type === 'BOOKING_CONFIRMED' || notif.type === 'DEAL_VERIFIED';
+                            const isDeclined = notif.type === 'BOOKING_DECLINED' || notif.type === 'REQUEST_DECLINED';
+                            return (
+                              <div
+                                key={notif.id}
+                                onClick={() => handleOpenNotification(notif)}
+                                className={`p-3 cursor-pointer flex items-start gap-2.5 transition-colors ${
+                                  !notif.isRead
+                                    ? isBooked
+                                      ? 'bg-emerald-50/70'
+                                      : 'bg-blue-50/50'
+                                    : 'hover:bg-gray-50'
+                                }`}
+                              >
+                                <div
+                                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                                    isBooked
+                                      ? 'bg-emerald-600 text-white'
+                                      : isDeclined
+                                      ? 'bg-red-100 text-red-600'
+                                      : 'bg-blue-100 text-blue-700'
+                                  }`}
+                                >
+                                  {isBooked ? (
+                                    <CheckCircle2 className="w-4 h-4" />
+                                  ) : (
+                                    <Handshake className="w-4 h-4" />
+                                  )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <p className="text-xs font-black text-gray-900 truncate flex items-center gap-1.5">
+                                      <span>{notif.title}</span>
+                                      {!notif.isRead && (
+                                        <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
+                                      )}
+                                    </p>
+                                    <span className="text-[10px] text-gray-400 shrink-0">
+                                      {new Date(notif.createdAt).toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-gray-600 leading-snug mt-0.5">
+                                    {notif.message}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {unreadList.length > 0 && (
+                      <div>
+                        <div className="px-3.5 py-1.5 bg-gray-50/80 text-[10px] font-black uppercase tracking-wider text-gray-500">
+                          Unread Chat Messages
+                        </div>
+                        <div className="divide-y divide-gray-100">
+                          {unreadList.map((item) => (
+                            <div
+                              key={item.id}
+                              onClick={() => handleOpenConversation(item.id)}
+                              className="p-3 hover:bg-blue-50/60 transition-colors cursor-pointer flex items-start gap-3"
+                            >
+                              <div className="relative shrink-0">
+                                {item.propertyImage ? (
+                                  <img
+                                    src={item.propertyImage}
+                                    alt=""
+                                    className="w-10 h-10 rounded-xl object-cover border border-gray-200"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 font-bold flex items-center justify-center text-xs">
+                                    {item.otherUserName ? item.otherUserName[0] : 'U'}
+                                  </div>
+                                )}
+                                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center">
+                                  {item.unreadCount}
+                                </span>
+                              </div>
+
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-1">
+                                  <p className="text-xs font-black text-gray-900 truncate">
+                                    {item.otherUserName}
+                                  </p>
+                                  <span className="text-[10px] text-gray-400 shrink-0">
+                                    {new Date(item.lastMessageAt).toLocaleTimeString([], {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-gray-500 truncate">{item.propertyTitle}</p>
+                                <p className="text-xs text-blue-700 font-semibold truncate mt-0.5">
+                                  "{item.lastMessage}"
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {notificationsList.length === 0 && unreadList.length === 0 && (
                       <div className="p-6 text-center">
                         <BellOff className="w-7 h-7 text-gray-300 mx-auto mb-1.5" />
-                        <p className="text-xs font-bold text-gray-800">No unread chat messages</p>
+                        <p className="text-xs font-bold text-gray-800">No new notifications</p>
                         <p className="text-[11px] text-gray-400 mt-0.5">You are all caught up!</p>
                       </div>
                     )}
                   </div>
 
-                  <Link
-                    href="/chat"
-                    onClick={() => setNotificationsOpen(false)}
-                    className="block p-3 bg-gray-50 hover:bg-blue-50 text-center text-xs font-bold text-blue-600 border-t border-gray-100 transition-colors"
-                  >
-                    Open Messages & All Chats →
-                  </Link>
+                  <div className="grid grid-cols-2 divide-x divide-gray-200 bg-gray-50 border-t border-gray-100">
+                    <Link
+                      href="/deals"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="p-3 hover:bg-emerald-50 text-center text-xs font-bold text-emerald-700 transition-colors"
+                    >
+                      Deals &amp; Bookings →
+                    </Link>
+                    <Link
+                      href="/chat"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="p-3 hover:bg-blue-50 text-center text-xs font-bold text-blue-600 transition-colors"
+                    >
+                      Messages →
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>
@@ -716,9 +973,9 @@ export default function Navbar() {
                   <MessageCircle className="w-4 h-4 text-blue-600" />
                   Messages & Chats
                 </span>
-                {unreadCount > 0 && (
+                {chatUnreadCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-xs font-black">
-                    {unreadCount} new
+                    {chatUnreadCount} new
                   </span>
                 )}
               </Link>

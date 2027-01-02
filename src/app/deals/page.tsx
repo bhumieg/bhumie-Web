@@ -23,6 +23,38 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
+function BookingStatusBadge({
+  status,
+  reference,
+}: {
+  status?: string;
+  reference?: string | null;
+}) {
+  if (status === 'BOOKED') {
+    return (
+      <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-black inline-flex items-center gap-1 shadow-xs">
+        <CheckCircle2 className="w-3.5 h-3.5" /> BOOKED
+        {reference ? <span className="font-mono opacity-95">• {reference}</span> : null}
+      </span>
+    );
+  }
+  if (status === 'PENDING') {
+    return (
+      <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-black inline-flex items-center gap-1">
+        <Clock className="w-3.5 h-3.5" /> Booking Pending
+      </span>
+    );
+  }
+  if (status === 'DECLINED') {
+    return (
+      <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-700 border border-red-200 text-[10px] font-black inline-flex items-center gap-1">
+        <XCircle className="w-3.5 h-3.5" /> Booking Declined
+      </span>
+    );
+  }
+  return null;
+}
+
 function OutcomeBadge({ outcome }: { outcome: string }) {
   if (outcome === 'DEAL_VERIFIED') {
     return (
@@ -72,6 +104,9 @@ function DealsContent() {
     asBuyer: 0,
     asSeller: 0,
     pendingRequests: 0,
+    pendingBookings: 0,
+    confirmedBookingsBuyer: 0,
+    confirmedBookingsSeller: 0,
     awaitingBuyerConfirm: 0,
     awaitingSellerConfirm: 0,
   });
@@ -278,9 +313,11 @@ function DealsContent() {
           >
             {sellerConnections.length}
           </span>
-          {counts.pendingRequests + counts.awaitingSellerConfirm > 0 && (
+          {counts.pendingRequests + (counts.pendingBookings || 0) + counts.awaitingSellerConfirm > 0 && (
             <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-gray-900 text-[10px] font-black">
-              {counts.pendingRequests + counts.awaitingSellerConfirm} new
+              {(counts.pendingBookings || 0) > 0
+                ? `${counts.pendingBookings} booking`
+                : `${counts.pendingRequests + counts.awaitingSellerConfirm} new`}
             </span>
           )}
         </button>
@@ -350,6 +387,10 @@ function DealsContent() {
                             <IdCard className="w-3 h-3" /> {conn.leadId}
                           </span>
                         )}
+                        <BookingStatusBadge
+                          status={conn.bookingStatus}
+                          reference={conn.bookingReference}
+                        />
                         <OutcomeBadge outcome={conn.dealOutcome} />
                         {(prop?.status === 'SOLD' || prop?.status === 'RENTED') && (
                           <span className="px-2 py-0.5 rounded-md bg-gray-900 text-white text-[10px] font-black uppercase">
@@ -437,8 +478,105 @@ function DealsContent() {
 
                 {/* Action Controls per Stage */}
                 <div className="p-5 sm:p-6 space-y-4">
-                  {/* Step 3: Seller Accept / Decline */}
-                  {activeTab === 'SELLER' && conn.stage === 'REQUESTED' && (
+                  {/* Booking Confirmation Flow (Seller Side) */}
+                  {activeTab === 'SELLER' &&
+                    conn.bookingStatus === 'PENDING' &&
+                    prop?.status !== 'SOLD' &&
+                    prop?.status !== 'RENTED' && (
+                      <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="text-xs text-gray-900">
+                          <strong className="block text-sm text-emerald-900">
+                            Booking Request Waiting for Your Confirmation
+                          </strong>
+                          Confirm this booking to mark the buyer&apos;s status as{' '}
+                          <strong>BOOKED</strong> and send them an instant confirmation notification.
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            disabled={isBusy}
+                            onClick={() => performAction(conn.id, { action: 'CONFIRM_BOOKING' })}
+                            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer disabled:opacity-50 shadow-sm"
+                          >
+                            {isBusy ? 'Processing...' : 'Confirm Booking'}
+                          </button>
+                          <button
+                            disabled={isBusy}
+                            onClick={() => performAction(conn.id, { action: 'DECLINE_BOOKING' })}
+                            className="px-4 py-2.5 rounded-xl bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            Decline Booking
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                  {/* BOOKED Status Confirmation Banner (Both Buyer & Seller) */}
+                  {conn.bookingStatus === 'BOOKED' && (
+                    <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 text-emerald-900">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <div className="text-xs">
+                          <div className="font-black text-sm flex flex-wrap items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">
+                              BOOKED
+                            </span>
+                            <span>
+                              {activeTab === 'BUYER'
+                                ? 'Booking Confirmed by Owner!'
+                                : 'You Confirmed This Booking'}
+                            </span>
+                          </div>
+                          <div className="text-emerald-800 mt-0.5">
+                            {conn.bookingReference && (
+                              <span className="font-mono font-bold mr-2">
+                                Ref: {conn.bookingReference}
+                              </span>
+                            )}
+                            {conn.bookingConfirmedAt &&
+                              `Confirmed on ${new Date(conn.bookingConfirmedAt).toLocaleDateString('en-IN')}`}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Booking Pending Notice (Buyer Side) */}
+                  {activeTab === 'BUYER' && conn.bookingStatus === 'PENDING' && (
+                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>
+                        Booking request sent! Waiting for the owner to confirm — once confirmed, your status will change to{' '}
+                        <strong>BOOKED</strong> and you&apos;ll receive a notification.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Send Booking Request Button (Buyer Side when NONE or DECLINED) */}
+                  {activeTab === 'BUYER' &&
+                    (conn.bookingStatus === 'NONE' || conn.bookingStatus === 'DECLINED' || !conn.bookingStatus) &&
+                    prop?.status !== 'SOLD' &&
+                    prop?.status !== 'RENTED' &&
+                    conn.dealOutcome !== 'DEAL_VERIFIED' && (
+                      <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs text-emerald-900 font-medium">
+                          {conn.bookingStatus === 'DECLINED'
+                            ? 'Your previous booking request was declined. You can send a new request after discussing with the owner.'
+                            : 'Ready to reserve this property? Send a booking request for owner confirmation.'}
+                        </div>
+                        <button
+                          disabled={isBusy}
+                          onClick={() => performAction(conn.id, { action: 'REQUEST_BOOKING' })}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {isBusy ? 'Sending...' : 'Send Request for Booking'}
+                        </button>
+                      </div>
+                    )}
+
+                  {/* Step 3: Seller Accept / Decline Visit Request */}
+                  {activeTab === 'SELLER' &&
+                    conn.stage === 'REQUESTED' &&
+                    conn.bookingStatus !== 'PENDING' && (
                     <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="text-xs text-amber-900">
                         <strong className="block text-sm">New Buyer Request Waiting</strong>
@@ -463,7 +601,9 @@ function DealsContent() {
                     </div>
                   )}
 
-                  {activeTab === 'BUYER' && conn.stage === 'REQUESTED' && (
+                  {activeTab === 'BUYER' &&
+                    conn.stage === 'REQUESTED' &&
+                    conn.bookingStatus !== 'PENDING' && (
                     <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-900 font-semibold flex items-center gap-2">
                       <Clock className="w-4 h-4 text-blue-600 shrink-0" />
                       <span>

@@ -218,3 +218,87 @@ export async function sendNotificationEmail(
   });
 }
 
+function escapeHtml(input: string): string {
+  return String(input || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export async function sendBookingNotificationEmail({
+  toEmail,
+  toName,
+  subject,
+  badgeText,
+  heading,
+  message,
+  reference,
+  ctaLabel = 'View Booking Status',
+  ctaPath = '/deals',
+}: {
+  toEmail: string;
+  toName?: string;
+  subject: string;
+  badgeText: string;
+  heading: string;
+  message: string;
+  reference?: string | null;
+  ctaLabel?: string;
+  ctaPath?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://bhumie.com';
+  const fullUrl = ctaPath.startsWith('http') ? ctaPath : `${baseUrl}${ctaPath}`;
+  const isSuccess = /confirmed|booked/i.test(badgeText);
+  const accent = isSuccess ? '#059669' : '#2563eb';
+  const badgeBg = isSuccess ? '#ecfdf5' : '#eff6ff';
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background:#f7f8fc; margin:0; padding:20px;">
+      <div style="max-width:540px; margin:0 auto; background:#ffffff; border-radius:16px; overflow:hidden; box-shadow:0 4px 20px rgba(0,0,0,0.06);">
+        <div style="background:${accent}; padding:24px; text-align:center; color:#ffffff;">
+          <h1 style="margin:0; font-size:24px; font-weight:800;">Bhumie</h1>
+          <p style="margin:6px 0 0; opacity:0.92; font-size:13px;">Booking &amp; Connection Update</p>
+        </div>
+        <div style="padding:28px 24px; color:#1f2937; line-height:1.6;">
+          <span style="display:inline-block; background:${badgeBg}; color:${accent}; padding:4px 12px; border-radius:999px; font-size:11px; font-weight:800; letter-spacing:0.5px; text-transform:uppercase;">
+            ${escapeHtml(badgeText)}
+          </span>
+          <h2 style="margin:14px 0 8px; font-size:20px; font-weight:800; color:#111827;">
+            ${escapeHtml(heading)}
+          </h2>
+          <p style="margin:0 0 16px; font-size:14px; color:#374151;">
+            Hi <strong>${escapeHtml(toName || 'there')}</strong>,<br/><br/>
+            ${escapeHtml(message)}
+          </p>
+          ${
+            reference
+              ? `<div style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:12px; padding:12px 16px; font-size:13px; margin-bottom:20px;">
+                   <strong>Reference ID:</strong> <span style="font-family:monospace; color:${accent}; font-weight:800;">${escapeHtml(reference)}</span>
+                 </div>`
+              : ''
+          }
+          <a href="${escapeHtml(fullUrl)}" style="display:inline-block; background:${accent}; color:#ffffff; text-decoration:none; font-weight:700; font-size:13px; padding:12px 22px; border-radius:12px;">
+            ${escapeHtml(ctaLabel)} &rarr;
+          </a>
+        </div>
+        <div style="padding:16px; text-align:center; font-size:12px; color:#9ca3af; border-top:1px solid #f3f4f6;">
+          &copy; ${new Date().getFullYear()} Bhumie Real Estate
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return await sendEmailViaBrevo({
+    toEmail,
+    toName,
+    subject,
+    htmlContent: html,
+  });
+}
+

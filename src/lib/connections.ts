@@ -24,6 +24,21 @@ export function generateLeadId(): string {
 }
 
 /**
+ * Generates a unique Booking Reference when the owner/seller confirms a booking request.
+ * Example: BKG-2027-9K4M2P
+ */
+export function generateBookingReference(): string {
+  const year = new Date().getFullYear();
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(6);
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += alphabet[bytes[i] % alphabet.length];
+  }
+  return `BKG-${year}-${code}`;
+}
+
+/**
  * Computes the Dual Confirmation System outcome strictly from seller + buyer responses.
  */
 export function computeDealOutcome(

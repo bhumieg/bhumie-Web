@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
     if (search) {
       where.OR = [
         { leadId: { contains: search, mode: 'insensitive' } },
+        { bookingReference: { contains: search, mode: 'insensitive' } },
         { property: { title: { contains: search, mode: 'insensitive' } } },
         { property: { locality: { contains: search, mode: 'insensitive' } } },
         { buyer: { name: { contains: search, mode: 'insensitive' } } },

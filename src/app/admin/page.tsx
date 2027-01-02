@@ -1379,6 +1379,26 @@ export default function AdminPortalPage() {
                             {c.leadId || 'Pending Accept'}
                           </div>
                           <div className="text-[10px] text-gray-500 font-bold">{c.stage}</div>
+                          {c.bookingStatus && c.bookingStatus !== 'NONE' && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                  c.bookingStatus === 'BOOKED'
+                                    ? 'bg-emerald-600 text-white'
+                                    : c.bookingStatus === 'PENDING'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-red-100 text-red-700'
+                                }`}
+                              >
+                                {c.bookingStatus}
+                              </span>
+                              {c.bookingReference && (
+                                <span className="font-mono text-[9px] font-bold text-gray-600">
+                                  {c.bookingReference}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <Link

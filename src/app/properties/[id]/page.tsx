@@ -73,6 +73,7 @@ export default function PropertyDetailsPage({
   const [visitDate, setVisitDate] = useState('');
   const [visitTimeSlot, setVisitTimeSlot] = useState('Morning (10 AM - 12 PM)');
   const [visitNote, setVisitNote] = useState('');
+  const [requestBooking, setRequestBooking] = useState(true);
   const [submittingVisit, setSubmittingVisit] = useState(false);
 
   useEffect(() => {
@@ -92,6 +93,15 @@ export default function PropertyDetailsPage({
       .catch(() => {});
   }, [user, id]);
 
+  const openBookingModal = (asBooking = true) => {
+    if (!user) {
+      openAuthModal();
+      return;
+    }
+    setRequestBooking(asBooking);
+    setVisitModalOpen(true);
+  };
+
   const handleScheduleVisit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -105,21 +115,22 @@ export default function PropertyDetailsPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           propertyId: id,
-          visitDate,
+          visitDate: visitDate || undefined,
           visitTimeSlot,
           buyerNote: visitNote,
+          requestBooking,
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         setMyConnection(data.connection);
         setVisitModalOpen(false);
-        alert(data.message || 'Visit request sent!');
+        alert(data.message || (requestBooking ? 'Booking request sent!' : 'Visit request sent!'));
       } else {
-        alert(data.message || 'Could not schedule visit.');
+        alert(data.message || 'Could not submit request.');
       }
     } catch {
-      alert('Network error scheduling visit.');
+      alert('Network error submitting request.');
     } finally {
       setSubmittingVisit(false);
     }
@@ -690,6 +701,47 @@ export default function PropertyDetailsPage({
         />
 
         <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100">
+          {myConnection?.bookingStatus === 'BOOKED' && (
+            <div className="w-full p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-emerald-900">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div className="text-xs">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-black mr-2">
+                    BOOKED
+                  </span>
+                  <span className="font-bold">Confirmed by Owner</span>
+                  {myConnection.bookingReference && (
+                    <span className="ml-2 font-mono font-black text-emerald-800">
+                      Ref: {myConnection.bookingReference}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <Link
+                href="/deals?tab=buyer"
+                className="text-xs font-bold text-emerald-700 hover:underline"
+              >
+                View Booking →
+              </Link>
+            </div>
+          )}
+
+          {myConnection?.bookingStatus === 'PENDING' && (
+            <div className="w-full p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center gap-2 text-xs text-amber-900 font-bold">
+              <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Booking Request Sent — Pending Owner Confirmation. You will receive a notification once confirmed.
+              </span>
+            </div>
+          )}
+
+          {myConnection?.bookingStatus === 'DECLINED' && (
+            <div className="w-full p-3.5 rounded-2xl bg-red-50 border border-red-200 flex items-center gap-2 text-xs text-red-800 font-semibold">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+              <span>Booking request was declined by the owner. You can chat or send a new booking request.</span>
+            </div>
+          )}
+
           {isOwnerViewing ? (
             <>
               <span className="text-xs text-gray-600 font-semibold">
@@ -700,7 +752,7 @@ export default function PropertyDetailsPage({
                   href="/deals?tab=seller"
                   className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                 >
-                  Manage Leads &amp; Deals →
+                  Manage Bookings &amp; Leads →
                 </Link>
                 <Link
                   href={`/properties/${property.id}/edit`}
@@ -715,40 +767,58 @@ export default function PropertyDetailsPage({
               <span className="text-xs font-semibold text-blue-800">
                 Current Stage: <strong>{myConnection.stage}</strong>
                 {myConnection.visitDate ? ` • Visit: ${myConnection.visitDate}` : ''}
-                {myConnection.dealOutcome && myConnection.dealOutcome !== 'IN_PROGRESS'
-                  ? ` • ${myConnection.dealOutcome.replace(/_/g, ' ')}`
+                {myConnection.bookingStatus && myConnection.bookingStatus !== 'NONE'
+                  ? ` • Booking: ${myConnection.bookingStatus}`
                   : ''}
               </span>
-              <Link
-                href="/deals"
-                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
-              >
-                Open My Deals &amp; Confirm →
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                {!isUnavailable &&
+                  myConnection.bookingStatus !== 'PENDING' &&
+                  myConnection.bookingStatus !== 'BOOKED' && (
+                    <button
+                      type="button"
+                      onClick={() => openBookingModal(true)}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Send Request for Booking</span>
+                    </button>
+                  )}
+                <Link
+                  href="/deals?tab=buyer"
+                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+                >
+                  Open My Deals &amp; Confirm →
+                </Link>
+              </div>
             </>
           ) : isUnavailable ? (
             <span className="text-xs font-bold text-gray-500">
-              Property is currently {property.status} — new visit requests are paused.
+              Property is currently {property.status} — new booking &amp; visit requests are paused.
             </span>
           ) : (
             <>
               <span className="text-xs text-gray-500">
-                Step 1 completed (Property Viewed). Ready to visit or negotiate directly?
+                Ready to book or visit? Send a request directly to the property owner.
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!user) {
-                    openAuthModal();
-                    return;
-                  }
-                  setVisitModalOpen(true);
-                }}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Calendar className="w-4 h-4" />
-                <span>Connect / Schedule Visit</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openBookingModal(true)}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Send Request for Booking</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openBookingModal(false)}
+                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Calendar className="w-4 h-4" />
+                  <span>Schedule Visit</span>
+                </button>
+              </div>
             </>
           )}
         </div>
@@ -792,23 +862,21 @@ export default function PropertyDetailsPage({
           {!isUnavailable && !isOwnerViewing && (
             <button
               onClick={() => {
-                if (!user) {
-                  openAuthModal();
+                if (myConnection?.bookingStatus === 'BOOKED' || myConnection?.bookingStatus === 'PENDING') {
+                  router.push('/deals?tab=buyer');
                   return;
                 }
-                setVisitModalOpen(true);
+                openBookingModal(true);
               }}
               className="flex-1 sm:flex-none px-5 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-emerald-500/25 transition-all cursor-pointer"
             >
-              <Calendar className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4" />
               <span>
-                {myConnection
-                  ? 'Update Visit / Deal'
-                  : isWorkspace
-                  ? 'Schedule Visit / Book Workspace'
-                  : property.purpose === 'RENT'
-                  ? 'Schedule Visit / Rent Now'
-                  : 'Connect / Schedule Visit'}
+                {myConnection?.bookingStatus === 'BOOKED'
+                  ? 'BOOKED • View Status'
+                  : myConnection?.bookingStatus === 'PENDING'
+                  ? 'Booking Pending'
+                  : 'Send Request for Booking'}
               </span>
             </button>
           )}
@@ -834,38 +902,61 @@ export default function PropertyDetailsPage({
         </div>
       </div>
 
-      {/* Floating Bottom Action Bar (Matching Screenshot 3 Bottom [Chat] [Call Owner]) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-100 p-4 sm:hidden">
-        <div className="flex items-center gap-3 max-w-md mx-auto">
+      {/* Floating Bottom Action Bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-100 p-3 sm:hidden">
+        <div className="flex items-center gap-2 max-w-md mx-auto">
+          {!isUnavailable && !isOwnerViewing && (
+            <button
+              onClick={() => {
+                if (myConnection?.bookingStatus === 'BOOKED' || myConnection?.bookingStatus === 'PENDING') {
+                  router.push('/deals?tab=buyer');
+                  return;
+                }
+                openBookingModal(true);
+              }}
+              className="flex-1 py-3 rounded-2xl bg-emerald-600 text-white font-bold text-[11px] flex items-center justify-center gap-1 shadow-md cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {myConnection?.bookingStatus === 'BOOKED'
+                  ? 'BOOKED'
+                  : myConnection?.bookingStatus === 'PENDING'
+                  ? 'Pending'
+                  : 'Book Now'}
+              </span>
+            </button>
+          )}
           <button
             onClick={handleStartChat}
             disabled={startingChat}
-            className="flex-1 py-3.5 rounded-2xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-500/25 cursor-pointer disabled:opacity-50"
+            className="flex-1 py-3 rounded-2xl bg-blue-600 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 shadow-lg shadow-blue-500/25 cursor-pointer disabled:opacity-50"
           >
             {startingChat ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <MessageCircle className="w-4 h-4" />
+              <MessageCircle className="w-3.5 h-3.5" />
             )}
-            <span>Chat with Owner</span>
+            <span>Chat</span>
           </button>
           <a
             href={`tel:${property.ownerPhone || '+919876543210'}`}
-            className="flex-1 py-3.5 rounded-2xl border-2 border-blue-600 text-blue-600 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+            className="flex-1 py-3 rounded-2xl border-2 border-blue-600 text-blue-600 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Phone className="w-4 h-4" />
-            <span>Call Owner</span>
+            <Phone className="w-3.5 h-3.5" />
+            <span>Call</span>
           </a>
         </div>
       </div>
 
-      {/* Schedule Visit / Connect Request Modal */}
+      {/* Booking Request / Schedule Visit Modal */}
       {visitModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
           <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 sm:p-7 border border-gray-100">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
               <div>
-                <h3 className="text-lg font-black text-gray-900">Connect / Schedule Visit</h3>
+                <h3 className="text-lg font-black text-gray-900">
+                  {requestBooking ? 'Send Request for Booking' : 'Connect / Schedule Visit'}
+                </h3>
                 <p className="text-xs text-gray-500 truncate max-w-xs">{property.title}</p>
               </div>
               <button
@@ -877,13 +968,27 @@ export default function PropertyDetailsPage({
             </div>
 
             <form onSubmit={handleScheduleVisit} className="space-y-4">
+              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={requestBooking}
+                  onChange={(e) => setRequestBooking(e.target.checked)}
+                  className="mt-0.5 accent-emerald-600 w-4 h-4 rounded"
+                />
+                <span className="text-xs text-emerald-900 leading-snug">
+                  <strong className="block">Send Booking Request for Owner Confirmation</strong>
+                  Owner will receive your request immediately and confirm it to update your status to{' '}
+                  <strong>BOOKED</strong>.
+                </span>
+              </label>
+
               <div>
                 <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                  Preferred Visit Date
+                  Preferred Visit / Move-in Date {requestBooking ? '(Optional)' : ''}
                 </label>
                 <input
                   type="date"
-                  required
+                  required={!requestBooking}
                   value={visitDate}
                   onChange={(e) => setVisitDate(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-800"
@@ -921,10 +1026,19 @@ export default function PropertyDetailsPage({
               <button
                 type="submit"
                 disabled={submittingVisit}
-                className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className={`w-full py-3.5 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+                  requestBooking
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
               >
                 {submittingVisit ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : requestBooking ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Send Request for Booking</span>
+                  </>
                 ) : (
                   <>
                     <Calendar className="w-4 h-4" />
@@ -933,7 +1047,7 @@ export default function PropertyDetailsPage({
                 )}
               </button>
               <p className="text-[11px] text-gray-500 text-center">
-                Once the owner accepts, your Unique Lead ID is generated in <strong>My Deals</strong>.
+                Track booking confirmation and notifications in <strong>My Visits &amp; Deals</strong>.
               </p>
             </form>
           </div>
