@@ -39,11 +39,18 @@ export async function POST(req: NextRequest) {
     const isDevMode = !process.env.BREVO_API_KEY || process.env.BREVO_API_KEY.includes('your_brevo');
 
     if (!emailResult.success && !isDevMode) {
-      console.error('Brevo sendOtpEmail failed:', emailResult.error);
+      const rawError = emailResult.error || '';
+      const isIpBlocked = /unrecognised ip|unauthorized ip|authorised_ips|authorized ip/i.test(rawError);
+      console.error(
+        isIpBlocked
+          ? `Email service rejected server IP (disable IP restriction in email provider security settings): ${rawError}`
+          : `sendOtpEmail failed: ${rawError}`
+      );
       return NextResponse.json(
         {
           success: false,
-          message: emailResult.error || 'Failed to dispatch verification email. Please try again.',
+          message:
+            'Unable to send verification code right now. Please try again in a few minutes.',
         },
         { status: 502 }
       );
@@ -58,7 +65,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('send-otp error:', error);
     return NextResponse.json(
-      { success: false, message: error.message || 'Internal server error' },
+      { success: false, message: 'Unable to send OTP right now. Please try again.' },
       { status: 500 }
     );
   }

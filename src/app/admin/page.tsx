@@ -1911,7 +1911,7 @@ export default function AdminPortalPage() {
                       }
                       className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-bold bg-white"
                     >
-                      <option value="Furnished">Furnished</option>
+                      <option value="Fully Furnished">Fully Furnished</option>
                       <option value="Semi Furnished">Semi Furnished</option>
                       <option value="Unfurnished">Unfurnished</option>
                     </select>

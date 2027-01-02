@@ -13,7 +13,6 @@ import {
   ChevronRight,
   ChevronLeft,
   Upload,
-  Plus,
   Trash2,
   MapPin,
   Building,
@@ -44,7 +43,6 @@ export default function PostPropertyPage() {
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 7;
   const [submitting, setSubmitting] = useState(false);
-  const [newImageUrl, setNewImageUrl] = useState('');
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
 
   // Per-photo real client-measured quality metrics (for AI verification)
@@ -120,7 +118,7 @@ export default function PostPropertyPage() {
   const propertyTypes = ['Flat', 'House', 'Workspace', 'Office', 'Co-working', 'Shop', 'Room', 'PG'];
   const workspaceTypes = new Set(['Workspace', 'Office', 'Co-working', 'Shop']);
   const bhkOptions = ['1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
-  const furnishingOptions = ['Furnished', 'Semi Furnished', 'Unfurnished'];
+  const furnishingOptions = ['Fully Furnished', 'Semi Furnished', 'Unfurnished'];
 
   const availableAmenitiesList = [
     'WiFi',
@@ -217,16 +215,6 @@ export default function PostPropertyPage() {
       setUploadingImages(false);
       setUploadProgressText('');
       e.target.value = '';
-    }
-  };
-
-  const addImage = () => {
-    if (newImageUrl.trim()) {
-      setFormData((prev) => ({
-        ...prev,
-        images: [...prev.images, newImageUrl.trim()],
-      }));
-      setNewImageUrl('');
     }
   };
 
@@ -699,30 +687,6 @@ export default function PostPropertyPage() {
                 </div>
               </div>
             )}
-
-            {/* Alternative: Add Image URL manually */}
-            <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
-              <label className="block text-xs font-bold text-gray-700 uppercase mb-2">
-                Or Paste Image Web URL
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={newImageUrl}
-                  onChange={(e) => setNewImageUrl(e.target.value)}
-                  placeholder="https://example.com/property-photo.jpg"
-                  className="flex-1 px-4 py-2.5 bg-white rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                <button
-                  type="button"
-                  onClick={addImage}
-                  className="px-4 py-2.5 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add URL
-                </button>
-              </div>
-            </div>
 
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase mb-2">

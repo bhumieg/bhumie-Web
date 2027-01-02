@@ -79,7 +79,7 @@ async function main() {
       purpose: 'RENT' as const,
       bhk: '3 BHK',
       carpetArea: 1450,
-      furnishing: 'Furnished',
+      furnishing: 'Fully Furnished',
       monthlyRent: 28000,
       securityDeposit: 56000,
       maintenance: 2000,

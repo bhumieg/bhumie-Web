@@ -63,7 +63,7 @@ function PropertyListingContent() {
 
   const bhkOptions = ['ALL', '1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
   const typeOptions = ['ALL', 'Flat', 'House', 'Workspace', 'Office', 'Co-working', 'Shop', 'Room', 'PG'];
-  const furnishingOptions = ['ALL', 'Furnished', 'Semi Furnished', 'Unfurnished'];
+  const furnishingOptions = ['ALL', 'Fully Furnished', 'Semi Furnished', 'Unfurnished'];
   const floorOptions = ['ALL', 'Ground', '1 - 4', '5 - 10', '10+'];
   const balconyOptions = ['ALL', '1+', '2+', '3+'];
 

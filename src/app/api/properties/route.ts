@@ -93,7 +93,11 @@ export async function GET(req: NextRequest) {
     }
 
     if (furnishing && furnishing !== 'All') {
-      andConditions.push({ furnishing });
+      if (furnishing === 'Fully Furnished' || furnishing === 'Furnished') {
+        andConditions.push({ furnishing: { in: ['Fully Furnished', 'Furnished'] } });
+      } else {
+        andConditions.push({ furnishing });
+      }
     }
 
     if (floor && floor !== 'All') {
